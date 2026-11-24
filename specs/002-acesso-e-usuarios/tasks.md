@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 4 de 17
+- **Progresso:** 5 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -26,10 +26,11 @@ Regras:
   - teste antes: 256 bits, só o hash guardado, validade (relógio controlado), uso único atômico com duas chamadas ao mesmo tempo, estado esperado da pessoa (convidado ou ativa), invalidar sem apagar, contagem por `criado_em` na última hora, redefinir ou trocar a senha invalida os outros links, só um `trocar_email` pendente, comparação em tempo constante onde há comparação em memória;
   - `modules/auth/tokens.ts` (service e repository).
   - Critérios: CA1.6b, CA2.5, CA2.9, CA4.2, CA4.3, CA5.5, CA7.4.
-- [ ] T005 E-mail e fila de tarefas:
+- [x] T005 E-mail e fila de tarefas:
   - teste antes: modelos de **texto puro** (convite, redefinição, troca de e-mail, aviso ao antigo no pedido e na confirmação, "senha alterada", "conta bloqueada") com o link `#token=` e o nome fora do assunto; adaptadores Mailpit e Resend por `fetch` falso, com tempo limite e `body.cancel()`; `emailEnviado`; falha não derruba a ação; fila de tarefas em duas faixas (avisos de segurança e convite até 100, "esqueci a senha" até 20; tarefas com banco com concorrência 2 e envio com 5; cheia descarta, grava `atividade` se era aviso de segurança e registra o descarte de forma amostrada; toda promessa solta com `.catch`; o desligamento espera com prazo); um teste contra o Mailpit real do `docker-compose`;
   - `modules/email/` (interface `EmailSender`, adaptadores, memória e fila).
   - Critérios: CA2.11, CA6.1, CA6.2, CA6.3, CA6.5, RN19.
+  - Desvio (T005): o módulo entrega a interface, os adaptadores (Resend e Mailpit por `fetch`, com `MAILPIT_AUTH` opcional e `MP_UI_AUTH` no compose), a memória, os modelos e a `FilaDeTarefas` (duas faixas, tamanho máximo e concorrência por instância, descarte amostrado, falha da tarefa registrada sem derrubar a fila, `fechar` e `esvaziar(prazo)`). Ficam para a T009, onde a fila é ligada ao servidor: as duas instâncias (banco com concorrência 2 e envio com 5), os tamanhos 100 e 20, o `emailEnviado` no log e a gravação em `atividade` do aviso de segurança descartado.
 - [ ] **`review-gate` do bloco A** (os quatro revisores).
 
 ## Bloco B: sessões e acesso

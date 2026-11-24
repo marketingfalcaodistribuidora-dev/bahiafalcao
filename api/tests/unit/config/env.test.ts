@@ -307,6 +307,21 @@ describe("acesso e usuários: e-mail (RN19, R8)", () => {
     expect(erroAoLer({ ...minimo, EMAIL_REMETENTE: "sem-arroba" }).variaveis).toEqual(["EMAIL_REMETENTE"]);
     expect(erroAoLer({ ...minimo, MAILPIT_URL: "mailpit" }).variaveis).toEqual(["MAILPIT_URL"]);
   });
+
+  it("lê MAILPIT_AUTH (usuario:senha) e o entrega ao adaptador do Mailpit", () => {
+    const local = { ...semEmail, NODE_ENV: "development", MAILPIT_AUTH: "ana:segredo" };
+
+    expect(lerConfiguracao(local).email.mailpitAuth).toBe("ana:segredo");
+    expect(lerConfiguracao({ ...semEmail, NODE_ENV: "development" }).email.mailpitAuth).toBeUndefined();
+  });
+
+  it("recusa MAILPIT_AUTH que não seja usuario:senha", () => {
+    const local = { ...semEmail, NODE_ENV: "development" };
+
+    expect(erroAoLer({ ...local, MAILPIT_AUTH: "sem-dois-pontos" }).variaveis).toEqual(["MAILPIT_AUTH"]);
+    expect(erroAoLer({ ...local, MAILPIT_AUTH: ":sem-usuario" }).variaveis).toEqual(["MAILPIT_AUTH"]);
+    expect(erroAoLer({ ...local, MAILPIT_AUTH: "sem-senha:" }).variaveis).toEqual(["MAILPIT_AUTH"]);
+  });
 });
 
 describe("acesso e usuários: prazos, bloqueio e limites (D3, D21, D24, D28)", () => {

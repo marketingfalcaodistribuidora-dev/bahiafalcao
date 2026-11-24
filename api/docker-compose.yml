@@ -67,12 +67,14 @@ services:
   mailpit:
     # "Falso e-mail" local: recebe tudo o que a API enviar (convites, senhas) e mostra em
     # http://127.0.0.1:8025. Nada sai para a internet. A v1.34.0 saiu em 17/11/2026:
-    # trocar a partir de 24/11/2026. Antes da Fase 1 (quando as mensagens terão links de
-    # convite e de senha), proteger a página com senha (MP_UI_AUTH_FILE).
+    # trocar a partir de 24/11/2026. As mensagens trazem links de convite e de senha: defina
+    # MAILPIT_AUTH (usuario:senha) no api/.env para proteger a página e a API de envio.
     image: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
     environment:
       # Não consulta a internet para saber se há versão nova.
       MP_DISABLE_VERSION_CHECK: "true"
+      # Vazio = sem senha (só o seu computador acessa, pela porta em 127.0.0.1).
+      MP_UI_AUTH: ${MAILPIT_AUTH:-}
     ports:
       - "127.0.0.1:1025:1025" # SMTP
       - "127.0.0.1:8025:8025" # página web

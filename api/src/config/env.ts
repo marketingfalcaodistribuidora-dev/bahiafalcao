@@ -57,6 +57,8 @@ export interface ConfiguracaoDeEmail {
   /** Só com o provedor resend. Nunca vai para log nem resposta. */
   resendApiKey?: string;
   mailpitUrl: string;
+  /** "usuario:senha" do Mailpit protegido (MP_UI_AUTH). Segredo: nunca vai para log nem resposta. */
+  mailpitAuth?: string;
 }
 
 /** As variáveis que a API lê, na ordem em que os erros são listados. */
@@ -78,6 +80,7 @@ export const VARIAVEIS_DA_API = [
   "EMAIL_REMETENTE",
   "RESEND_API_KEY",
   "MAILPIT_URL",
+  "MAILPIT_AUTH",
   "SESSAO_INATIVIDADE_MIN",
   "SESSAO_LEMBRAR_DIAS",
   "SESSAO_TETO_DIAS",
@@ -245,6 +248,12 @@ const esquema = z.object({
     .refine((valor) => valor === undefined || ehUrlHttp(valor), {
       error: "uma URL http ou https (ex.: http://127.0.0.1:8025)",
     }),
+  MAILPIT_AUTH: z
+    .string()
+    .optional()
+    .refine((valor) => valor === undefined || valor === "" || /^[^:\s]+:\S+$/.test(valor), {
+      error: "usuario:senha (ex.: ana:uma-senha)",
+    }),
   SESSAO_INATIVIDADE_MIN: inteiro(5, 1440),
   SESSAO_LEMBRAR_DIAS: inteiro(1, 90),
   SESSAO_TETO_DIAS: inteiro(1, 365),
@@ -376,6 +385,7 @@ export function lerConfiguracao(env: Record<string, string | undefined>): Config
       remetente: dados.EMAIL_REMETENTE ?? "nao-responda@bahiafalcao.com.br",
       ...(dados.EMAIL_PROVEDOR === "resend" && dados.RESEND_API_KEY && { resendApiKey: dados.RESEND_API_KEY }),
       mailpitUrl: dados.MAILPIT_URL ?? "http://127.0.0.1:8025",
+      ...(dados.MAILPIT_AUTH && { mailpitAuth: dados.MAILPIT_AUTH }),
     },
   };
 }
