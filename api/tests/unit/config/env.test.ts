@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { ErroDeConfiguracao, lerConfiguracao, VARIAVEIS_DA_API } from "../../../src/config/env.js";
 
 // 32 bytes em base64, o formato do SEGREDO_DA_APLICACAO.
-const SEGREDO = Buffer.alloc(32, 1).toString("base64");
+const SEGREDO = Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString("base64");
 
 const minimo = {
   NODE_ENV: "production",
@@ -202,6 +202,8 @@ describe("o que é proibido em produção (CA4.7 e D16)", () => {
 describe("acesso e usuários: segredo da aplicação (spec 002, plano §1 e §4)", () => {
   it.each([
     ["curto demais (menos de 32 bytes)", Buffer.alloc(16, 1).toString("base64")],
+    ["de 32 bytes iguais (sem aleatoriedade)", Buffer.alloc(32, 1).toString("base64")],
+    ["de poucos valores diferentes", Buffer.from(Array.from({ length: 48 }, (_, i) => i % 4)).toString("base64")],
     ["que não é base64", "COLOQUE_UM_SEGREDO_AQUI"],
     ["vazio", ""],
   ])("recusa o segredo %s, sem repetir o valor na mensagem", (_caso, segredo) => {
@@ -212,7 +214,7 @@ describe("acesso e usuários: segredo da aplicação (spec 002, plano §1 e §4)
   });
 
   it("aceita um segredo de 32 bytes ou mais em base64", () => {
-    const longo = Buffer.alloc(48, 2).toString("base64");
+    const longo = Buffer.from(Array.from({ length: 48 }, (_, i) => i + 1)).toString("base64");
 
     expect(lerConfiguracao({ ...minimo, SEGREDO_DA_APLICACAO: longo }).acesso.segredo).toBe(longo);
   });
@@ -262,6 +264,9 @@ describe("acesso e usuários: origens e endereço da administração (RN21)", ()
       "https://bahiafalcao.com.br/admin/",
       "https://bahiafalcao.com.br/admin?x=1",
       "https://bahiafalcao.com.br/admin#token",
+      "https://bahiafalcao.com.br/ad\tmin",
+      "https://bahiafalcao.com.br/admin\n",
+      "https://bahiafalcao.com.br/ admin",
       "admin",
     ]) {
       expect(erroAoLer({ ...minimo, URL_DA_ADMIN: url }).variaveis).toEqual(["URL_DA_ADMIN"]);
@@ -307,6 +312,22 @@ describe("acesso e usuários: e-mail (RN19, R8)", () => {
     expect(erroAoLer({ ...minimo, EMAIL_REMETENTE: "sem-arroba" }).variaveis).toEqual(["EMAIL_REMETENTE"]);
     expect(erroAoLer({ ...minimo, MAILPIT_URL: "mailpit" }).variaveis).toEqual(["MAILPIT_URL"]);
   });
+
+  it.each([
+    "http://ana:segredo@127.0.0.1:8025",
+    "http://127.0.0.1:8025\n",
+    "http://127.0.0.1:\t8025",
+    "http://127.0.0.1:8025/ x",
+  ])("recusa a URL do Mailpit com usuário e senha ou com caractere escondido: %j", (url) => {
+    expect(erroAoLer({ ...minimo, MAILPIT_URL: url }).variaveis).toEqual(["MAILPIT_URL"]);
+  });
+
+  it.each(["Fulano <a@b.com>", "a@b.com,c@d.com", '"x"@b.com', "x<y>@b.com", "a b@c.com", "a@b"])(
+    "recusa o remetente %j (ele entra no campo From do provedor)",
+    (remetente) => {
+      expect(erroAoLer({ ...minimo, EMAIL_REMETENTE: remetente }).variaveis).toEqual(["EMAIL_REMETENTE"]);
+    },
+  );
 
   it("lê MAILPIT_AUTH (usuario:senha) e o entrega ao adaptador do Mailpit", () => {
     const local = { ...semEmail, NODE_ENV: "development", MAILPIT_AUTH: "ana:segredo" };

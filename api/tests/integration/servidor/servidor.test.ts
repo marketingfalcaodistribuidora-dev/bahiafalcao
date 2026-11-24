@@ -20,8 +20,10 @@ const ambiente = (url: string) => ({
   DATABASE_URL: url,
   PORTA: "0",
   LOG_NIVEL: "warn",
-  SEGREDO_DA_APLICACAO: Buffer.alloc(32, 1).toString("base64"),
+  SEGREDO_DA_APLICACAO: Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString("base64"),
   URL_DA_ADMIN: "https://bahiafalcao.com.br/admin",
+  // Sem isso o boot registra o aviso do pool de threads em todo teste.
+  UV_THREADPOOL_SIZE: "8",
 });
 
 describe("servidor (CA1.2 e CA1.3)", () => {

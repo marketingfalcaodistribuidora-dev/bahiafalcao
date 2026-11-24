@@ -17,7 +17,7 @@ export const configuracaoDeTeste = (ajustes: Partial<Configuracao> = {}): Config
   endereco: "127.0.0.1",
   porta: 0,
   acesso: {
-    segredo: Buffer.alloc(32, 1).toString("base64"),
+    segredo: Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString("base64"),
     origensDaAdmin: [],
     urlDaAdmin: "http://localhost:3000/admin",
     senhaMinimo: 8,

@@ -158,23 +158,46 @@ function ehOrigemPermitida(origem: string, ambiente: Ambiente): boolean {
   return ambiente === "development" && url.protocol === "http:" && url.hostname === "localhost";
 }
 
-/** Base64 de pelo menos 32 bytes (o texto de exemplo do .env.example não passa). */
+/**
+ * Base64 de pelo menos 32 bytes e com cara de aleatório: 32 bytes iguais (ou quase) não passam. O
+ * texto de exemplo do .env.example também não. Um segredo vindo de `randomBytes(32)` tem uns 30
+ * valores diferentes; o piso de 16 só barra o que é claramente fraco.
+ */
 function ehSegredoValido(texto: string): boolean {
-  return /^[A-Za-z0-9+/]+={0,2}$/.test(texto) && Buffer.from(texto, "base64").length >= 32;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(texto)) return false;
+  const bytes = Buffer.from(texto, "base64");
+  return bytes.length >= 32 && new Set(bytes).size >= 16;
 }
+
+/** Espaço, tabulação, quebra de linha e outros controles: o parser de URL os "limpa", o texto bruto não. */
+const temCaractereEscondido = (texto: string) => /[\u0000- \u007f]/.test(texto);
 
 /** https://…/caminho, sem barra no fim, consulta ou fragmento; http://localhost só em development. */
 function ehUrlDaAdmin(texto: string, ambiente: Ambiente): boolean {
-  if (!URL.canParse(texto) || /[?#]/.test(texto) || texto.endsWith("/")) return false;
+  if (temCaractereEscondido(texto) || !URL.canParse(texto) || /[?#]/.test(texto) || texto.endsWith("/")) return false;
   const url = new URL(texto);
   if (url.username || url.password) return false;
   if (url.protocol === "https:") return true;
   return ambiente === "development" && url.protocol === "http:" && url.hostname === "localhost";
 }
 
-const ehEmail = (texto: string) => texto.length <= 254 && /^[\x21-\x7e]+@[\x21-\x7e]+\.[\x21-\x7e]+$/.test(texto);
+/** O remetente entra no campo From do provedor ("Nome <remetente>"): só o formato simples, sem < > " , ou espaço. */
+function ehRemetente(texto: string): boolean {
+  const partes = texto.split("@");
+  const [local, dominio] = partes;
+  if (texto.length > 254 || partes.length !== 2 || !local || !dominio) return false;
+  const rotulos = dominio.split(".");
+  return (
+    /^[A-Za-z0-9._+-]+$/.test(local) && rotulos.length >= 2 && rotulos.every((rotulo) => /^[A-Za-z0-9-]+$/.test(rotulo))
+  );
+}
 
-const ehUrlHttp = (texto: string) => URL.canParse(texto) && /^https?:$/.test(new URL(texto).protocol);
+/** http(s) sem usuário e senha na URL (a senha do Mailpit vai em MAILPIT_AUTH) e sem caractere escondido. */
+function ehUrlHttp(texto: string): boolean {
+  if (temCaractereEscondido(texto) || !URL.canParse(texto)) return false;
+  const url = new URL(texto);
+  return /^https?:$/.test(url.protocol) && !url.username && !url.password;
+}
 
 /** Variável opcional com um número inteiro de `minimo` a `maximo`. */
 const inteiro = (minimo: number, maximo: number) =>
@@ -238,7 +261,7 @@ const esquema = z.object({
   EMAIL_REMETENTE: z
     .string()
     .optional()
-    .refine((valor) => valor === undefined || ehEmail(valor), {
+    .refine((valor) => valor === undefined || ehRemetente(valor), {
       error: "um e-mail (ex.: nao-responda@bahiafalcao.com.br)",
     }),
   RESEND_API_KEY: z.string().optional(),
