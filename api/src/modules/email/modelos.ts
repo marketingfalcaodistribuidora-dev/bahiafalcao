@@ -6,7 +6,7 @@ import type { Mensagem } from "./email.js";
 
 type Modelo = Pick<Mensagem, "assunto" | "texto">;
 
-/** Os links da administração, montados a partir de ADMIN_URL. */
+/** Os links da administração, montados a partir de URL_DA_ADMIN. */
 export function ligacoesDaAdmin(urlDaAdmin: string) {
   const base = urlDaAdmin.replace(/\/+$/, "");
   return {
@@ -24,9 +24,9 @@ export function mascararEmail(email: string): string {
   return `${email.slice(0, 1)}***${email.slice(arroba)}`;
 }
 
-/** Uma linha só: controles e quebras viram um espaço. */
+/** Uma linha só: controles, quebras e caracteres de formato (inversão de direção, largura zero) viram um espaço. */
 function limparNome(nome: string): string {
-  return nome.replace(/[\p{Cc}\s]+/gu, " ").trim();
+  return nome.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
 }
 
 function minutosPorExtenso(minutos: number): string {

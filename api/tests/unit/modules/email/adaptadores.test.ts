@@ -3,7 +3,7 @@
 // externa: aqui entra um fetch falso. Sempre com tempo limite, sempre soltando o corpo da resposta
 // (o socket volta ao pool), e a mensagem de erro nunca traz a chave nem o endereço.
 import { describe, expect, it, vi } from "vitest";
-import { ErroDeEnvioDeEmail, type Mensagem } from "../../../../src/modules/email/email.js";
+import { ErroDeEnvioDeEmail, LIMITE_PADRAO_MS, type Mensagem } from "../../../../src/modules/email/email.js";
 import { criarEmailDoMailpit } from "../../../../src/modules/email/mailpit.js";
 import { EmailDeMemoria } from "../../../../src/modules/email/memoria.js";
 import { criarEmailDoResend } from "../../../../src/modules/email/resend.js";
@@ -34,6 +34,40 @@ const fetchQueNuncaResponde = vi.fn(
       });
     }),
 ) as unknown as typeof fetch;
+
+describe("regras comuns do envio (plano §1, decisão 31)", () => {
+  it("o tempo limite padrão é de 5 s: o convite espera o envio dentro da requisição", () => {
+    expect(LIMITE_PADRAO_MS).toBe(5000);
+  });
+
+  it.each([
+    ["Resend", (fetch: typeof globalThis.fetch) => criarEmailDoResend({ chave: "c", remetente: REMETENTE, fetch })],
+    [
+      "Mailpit",
+      (fetch: typeof globalThis.fetch) =>
+        criarEmailDoMailpit({ url: "http://127.0.0.1:8025", remetente: REMETENTE, auth: "ana:segredo", fetch }),
+    ],
+  ])("%s não segue redirecionamento (nada de Authorization indo para outro lugar)", async (_nome, criar) => {
+    const { fetch, chamada } = fetchQueResponde(200);
+
+    await criar(fetch).enviar(mensagem);
+
+    expect(chamada()?.[1]?.redirect).toBe("error");
+  });
+
+  it("um corpo que não consegue ser solto não vira erro de envio", async () => {
+    const resposta = {
+      ok: true,
+      status: 200,
+      body: { cancel: () => Promise.reject(new Error("socket fechado")) },
+    } as unknown as Response;
+    const fetch = vi.fn(() => Promise.resolve(resposta)) as unknown as typeof globalThis.fetch;
+
+    await expect(
+      criarEmailDoResend({ chave: "c", remetente: REMETENTE, fetch }).enviar(mensagem),
+    ).resolves.toBeUndefined();
+  });
+});
 
 describe("Resend", () => {
   it("manda um POST com a chave, o remetente e o texto puro, com tempo limite", async () => {

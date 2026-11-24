@@ -25,7 +25,8 @@ export class ErroDeEnvioDeEmail extends Error {
 }
 
 export const NOME_DO_REMETENTE = "Falcão Distribuidora";
-export const LIMITE_PADRAO_MS = 10_000;
+/** O convite espera o envio dentro da requisição (plano §1, decisão 31). */
+export const LIMITE_PADRAO_MS = 5000;
 
 export async function postarJson({
   fetch: buscar,
@@ -46,6 +47,7 @@ export async function postarJson({
       method: "POST",
       headers,
       body: JSON.stringify(corpo),
+      redirect: "error",
       signal: AbortSignal.timeout(limiteMs),
     });
   } catch {

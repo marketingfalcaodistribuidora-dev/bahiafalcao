@@ -137,6 +137,14 @@ describe("o nome da pessoa (CA2.11)", () => {
   });
 });
 
+describe("caracteres invisíveis no nome", () => {
+  it("inversão de direção e largura zero não passam para o corpo do e-mail", () => {
+    const { texto } = emailDeConvite({ nome: "Ana\u202E\u200B Souza\u2066", link: "https://x/y", conviteDias: 7 });
+
+    expect(texto).toContain("Olá, Ana Souza.");
+  });
+});
+
 describe("mascararEmail", () => {
   it.each([
     ["novo@exemplo.com", "n***@exemplo.com"],
