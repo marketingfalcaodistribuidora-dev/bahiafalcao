@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B em andamento (T006, sessões, pronta). As rotas (login, convite, usuários) chegam nos blocos B e C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B em andamento (T006, sessões, e T007, CSRF, prontas). As rotas (login, convite, usuários) chegam nos blocos B e C.
 
 ## Configuração de acesso (T001)
 
@@ -76,3 +76,12 @@ Migration `20261124200000_usuarios_e_sessoes` (com rollback documentado): `usuar
 ### Invariantes no banco (migration `20261124210000_invariantes_de_acesso`)
 
 Vieram do review-gate do bloco A; a migration anterior já estava aplicada e não se edita. Todas têm teste: `sessao.expira_em <= limite_em`, `token.expira_em > criado_em`, `usuario.tentativas_falhas >= 0` e um índice único parcial que permite **um só link de troca de e-mail pendente por pessoa** (dois pedidos ao mesmo tempo têm um só vencedor). O índice parcial não existe no schema do Prisma e, mesmo assim, o `prisma migrate diff` não acusa diferença.
+
+## CSRF e Origin (T007)
+
+`api/src/plugins/csrf.ts`, sem pacote. A ligação às rotas (na ordem 401 → 403 de papel → 403 de origem e token → 400, CA3.12) é feita na T008, dentro do plugin `acesso`; aqui estão as peças, já testadas.
+
+- **Rotas públicas de escrita** (login, logout, esqueci a senha, redefinir, aceitar convite, confirmar troca): só a `Origin`. O login não tem sessão, então não há o que amarrar a um token.
+- **Rotas autenticadas de escrita:** a `Origin` **e** o cabeçalho `x-csrf-token`, que é o HMAC do id da sessão com uma subchave do segredo (`derivarSubchaves`: uma chave para o CSRF e outra para o identificador do e-mail desconhecido, para uma chave nunca servir dois usos). Como é derivado, o token pode ser devolvido a qualquer momento (`GET /minha-conta`) sem ser guardado, e só vale para aquela sessão; trocar o segredo o invalida. A comparação é em tempo constante.
+- **`Origin`:** tem de ser exatamente uma das `ORIGENS_DA_ADMIN` (comparação de texto inteiro, nunca prefixo). `null`, vazia, prefixo, sufixo, subdomínio, outro esquema, outra porta, caminho, credenciais, maiúsculas e cabeçalho repetido são recusados. Uma `Origin` errada não é salva por um `Referer` certo. Sem `Origin`, vale o `Referer` lido como endereço (a origem dele tem de ser exata; o caminho não importa). Sem nenhuma origem configurada, **recusa tudo**: faltar configuração nunca deixa a porta aberta.
+- **A resposta é sempre a mesma:** 403 `csrf_invalido`, sem dizer qual origem era a esperada nem qual dos dois testes falhou.

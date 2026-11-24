@@ -39,6 +39,18 @@ export class ErroNaoAutenticado extends ErroDeDominio {
   }
 }
 
+/** Escrita vinda de uma origem não permitida, ou sem o token anti-CSRF da sessão: 403 (RN21, CA3.6). */
+export class ErroCsrfInvalido extends ErroDeDominio {
+  override readonly name = "ErroCsrfInvalido";
+  readonly codigo = "csrf_invalido";
+  readonly status = 403;
+
+  constructor() {
+    // Nunca diz qual origem era a esperada nem qual dos dois testes falhou.
+    super("Não foi possível confirmar a origem do pedido. Recarregue a página e tente de novo.");
+  }
+}
+
 /** Rota ou recurso que não existe: 404. */
 export class ErroNaoEncontrado extends ErroDeDominio {
   override readonly name = "ErroNaoEncontrado";

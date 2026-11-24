@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 6 de 17
+- **Progresso:** 7 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -40,7 +40,7 @@ Regras:
   - `modules/auth/sessoes.ts` e `__Host-sessao`;
   - migration nova (a de T002 já foi aplicada e não se edita) com os `CHECK`s que o plano chama de invariantes e a T002 não pôs: `sessao.expira_em <= limite_em`, `token.expira_em > criado_em`, `usuario.tentativas_falhas >= 0` e índice único parcial de um só `trocar_email` pendente por pessoa (`WHERE usado_em IS NULL AND invalidado_em IS NULL`), cada um com teste antes (skill `prisma-migration`).
   - Critérios: CA1.4, CA1.14, CA3.4, CA7.5 (parte), CA7.6.
-- [ ] T007 CSRF e `Origin`:
+- [x] T007 CSRF e `Origin` (feita em 24/11/2026: 57 testes vistos vermelhos antes, 62 passando; a ligação ao plugin `acesso`, na ordem 401 → 403 papel → 403 origem e token → 400, é da T008):
   - teste antes: rotas públicas só com `Origin`; rotas autenticadas com `Origin` e token; token de outra sessão, sem token e token errado; `Origin` `null`, fora da lista, prefixo, sufixo, outro esquema, outra porta; sem `Origin` com `Referer` de origem exata e sem `Referer`; `timingSafeEqual`;
   - `plugins/csrf.ts` e as subchaves do segredo.
   - Critérios: CA3.6.
