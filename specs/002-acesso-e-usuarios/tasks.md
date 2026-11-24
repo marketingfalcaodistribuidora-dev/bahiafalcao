@@ -1,6 +1,6 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
-- **Plano:** [plan.md](./plan.md) (falta a aprovação)
+- **Plano:** [plan.md](./plan.md) (aguardando a aprovação do responsável)
 - **Progresso:** 0 de 17
 
 Regras:
@@ -27,7 +27,7 @@ Regras:
   - `modules/auth/tokens.ts` (service e repository).
   - Critérios: CA1.6b, CA2.5, CA2.9, CA4.2, CA4.3, CA5.5, CA7.4.
 - [ ] T005 E-mail e fila de tarefas:
-  - teste antes: modelos de **texto puro** (convite, redefinição, troca de e-mail, aviso ao antigo no pedido e na confirmação, "senha alterada", "conta bloqueada") com o link `#token=` e o nome fora do assunto; adaptadores Mailpit e Resend por `fetch` falso, com tempo limite e `body.cancel()`; `emailEnviado`; falha não derruba a ação; fila de tarefas (concorrência 5, no máximo 100, cheia descarta e registra, toda promessa solta com `.catch`, o desligamento espera com prazo); um teste contra o Mailpit real do `docker-compose`;
+  - teste antes: modelos de **texto puro** (convite, redefinição, troca de e-mail, aviso ao antigo no pedido e na confirmação, "senha alterada", "conta bloqueada") com o link `#token=` e o nome fora do assunto; adaptadores Mailpit e Resend por `fetch` falso, com tempo limite e `body.cancel()`; `emailEnviado`; falha não derruba a ação; fila de tarefas em duas faixas (avisos de segurança e convite até 100, "esqueci a senha" até 20; tarefas com banco com concorrência 2 e envio com 5; cheia descarta, grava `atividade` se era aviso de segurança e registra o descarte de forma amostrada; toda promessa solta com `.catch`; o desligamento espera com prazo); um teste contra o Mailpit real do `docker-compose`;
   - `modules/email/` (interface `EmailSender`, adaptadores, memória e fila).
   - Critérios: CA2.11, CA6.1, CA6.2, CA6.3, CA6.5, RN19.
 - [ ] **`review-gate` do bloco A** (os quatro revisores).
@@ -43,11 +43,11 @@ Regras:
   - `plugins/csrf.ts` e as subchaves do segredo.
   - Critérios: CA3.6.
 - [ ] T008 Autenticação e papéis no plugin `acesso`:
-  - teste antes: sem cookie (`nao_autenticado`), sessão vencida ou apagada (`sessao_expirada`), papel insuficiente (403), papel novo na próxima requisição, usuário desativado cai na hora, banco fora (503), ordem 401 → 403 papel → 403 origem e token → 400 corpo, `X-Forwarded-For` não confiável ignorado, a matriz da Fase 0 continua verde;
+  - teste antes: sem cookie (`nao_autenticado`), sessão vencida ou apagada (`sessao_expirada`), papel insuficiente (403), papel novo na próxima requisição, usuário desativado cai na hora, sessão de pessoa desativada não autentica mesmo existindo a linha, banco fora (503), ordem 401 → 403 papel → 403 origem e token → 400 corpo, `X-Forwarded-For` não confiável ignorado, a matriz da Fase 0 continua verde;
   - `plugins/acesso.ts` troca a recusa 401 pela conferência real; uma consulta só junta sessão e usuário (verificada pelo evento de consulta do Prisma).
   - Critérios: CA3.1, CA3.2, CA3.3, CA3.4, CA3.5, CA3.12, CA4.8, CA6.4, CA7.11.
 - [ ] T009 Login, logout, bloqueio, atividade e log de segurança:
-  - teste antes: credenciais certas e erradas (resposta igual para e-mail inexistente, convidado, excluído, desativado com senha errada e bloqueado, com hash falso em todos), `conta_desativada` só com a senha correta, bloqueio de 5 erros em 15 min por 15 min (401 nas cinco primeiras, 423 da sexta em diante, igual para inexistente; cinco ao mesmo tempo sem perder contagem), aviso de bloqueio uma vez e depois da resposta, login zera a contagem, dois logins simultâneos, login ao mesmo tempo da desativação, sessão nova e apagar a do cookie antigo, `atividade` de sucesso, falha de conta que existe e bloqueio sem dado pessoal, falha de e-mail desconhecido só no log de segurança, o mascarador cobre `link`, `email` e `csrf`;
+  - teste antes: credenciais certas e erradas (resposta igual para e-mail inexistente, convidado, excluído, desativado com senha errada e bloqueado, com hash falso em todos), `conta_desativada` só com a senha correta, bloqueio de 5 erros em 15 min por 15 min (401 nas cinco primeiras, 423 da sexta em diante sem calcular hash e igual para inexistente; a tentativa é reservada antes do hash, então no máximo cinco senhas são avaliadas mesmo em paralelo e nenhuma contagem se perde; uma linha de `atividade` por bloqueio), aviso de bloqueio uma vez e depois da resposta, login zera a contagem, dois logins simultâneos, login ao mesmo tempo da desativação (repetido várias vezes e seguido de reativar: nenhuma sessão sobra), sessão nova e apagar a do cookie antigo, `atividade` de sucesso, falha de conta que existe e bloqueio sem dado pessoal, falha de e-mail desconhecido só no log de segurança, o mascarador cobre `link`, `email` e `csrf`;
   - `modules/auth/` (login, logout, bloqueio), `modules/atividades/`, `modules/seguranca/` e `plugins/logs.ts`.
   - Critérios: CA1.3, CA1.5, CA2.6, CA3.3, CA3.9, CA4.5, CA4.6, CA4.10, CA5.1, CA5.10 (base), CA7.1, CA7.3, CA7.5, CA7.7, CA7.9 (base), CA7.10.
 - [ ] **`review-gate` do bloco B.**
@@ -55,15 +55,15 @@ Regras:
 ## Bloco C: contas
 
 - [ ] T010 Aceitar convite, esqueci e redefinir senha:
-  - teste antes: convite aceito entra direto; link usado, vencido, de outro tipo, inexistente ou de pessoa desativada ou excluída dá a mesma resposta e não calcula hash; senha fraca não consome o link; duas abas ao mesmo tempo; "esqueci" responde 202 antes de tocar no banco e no e-mail, igual para e-mail que existe ou não, e respeita 3 por hora; redefinir com a conta bloqueada funciona e desbloqueia; redefinir encerra as outras sessões, invalida os outros links, entra direto e avisa depois da resposta; e-mail fora do ar não muda a resposta;
+  - teste antes: convite aceito entra direto; link usado, vencido, de outro tipo, inexistente ou de pessoa desativada ou excluída dá a mesma resposta e não calcula hash; senha fraca não consome o link; duas abas ao mesmo tempo; "esqueci" responde 202 antes de tocar no banco e no e-mail, igual para e-mail que existe ou não, e respeita 3 por hora; redefinir com a conta bloqueada funciona e desbloqueia; redefinir encerra as outras sessões, invalida os outros links, entra direto e avisa depois da resposta; e-mail fora do ar não muda a resposta; aceitar e redefinir ao mesmo tempo da desativação, 20 vezes, sem erro 500 nem sessão sobrando; 10 pedidos simultâneos de "esqueci" geram no máximo 3 e-mails; `atividade` de `convite_aceito` e `senha_redefinida`;
   - `modules/auth/` (rotas e services).
   - Critérios: CA1.2, CA1.6, CA1.6b, CA1.11b, CA2.5, CA2.9, CA4.2, CA4.3, CA5.2, CA5.5, CA5.9, CA6.2, CA6.3, CA7.2, CA7.10.
 - [ ] T011 Usuários:
-  - teste antes: convidar (link na resposta, `convite_link_exibido` em `atividade`, `emailEnviado`, e-mail repetido inclusive de desativado, só ASCII, nome sem quebra de linha), reenviar, listar (25 por página, filtro, "convite expirado" correto depois da limpeza, sem excluídos, página e situação validadas), editar nome e papel, desativar (sessões e links caem) e reativar, desbloquear (com e sem link de senha), excluir (EXCLUIR, varredura sem nome nem e-mail em `usuario`, `token`, `sessao` e `atividade`, id fica, e-mail liberado), ações sobre excluído dão 404, proteções (a si mesmo, último Administrador), dois Administradores se desativando ao mesmo tempo, seis desativações simultâneas sem 503, dois convites para o mesmo e-mail, teto de e-mails por hora, Editor com 403;
+  - teste antes: convidar (link na resposta, `convite_link_exibido` em `atividade`, `emailEnviado`, e-mail repetido inclusive de desativado, só ASCII, nome sem quebra de linha), reenviar, listar (25 por página, filtro, "convite expirado" correto depois da limpeza, sem excluídos, página e situação validadas), editar nome e papel, desativar (sessões e links caem) e reativar (apaga as sessões), desbloquear (com e sem link de senha), excluir (EXCLUIR, varredura sem nome nem e-mail em `usuario`, `token`, `sessao` e `atividade`, id fica, e-mail liberado), ações sobre excluído dão 404, proteções (a si mesmo, último Administrador), dois Administradores se desativando ao mesmo tempo, seis desativações simultâneas sem 503, dois convites para o mesmo e-mail, teto de e-mails por hora, Editor com 403;
   - `modules/usuarios/` com a trava de transação (primeiro, antes de qualquer trava de linha), `lock_timeout` de 3 s e tudo por `tx`.
   - Critérios: CA1.7 a CA1.12, CA1.12b, CA1.15, CA2.2 a CA2.4, CA2.7, CA2.10, CA3.2, CA3.8, CA4.1, CA4.4, CA4.9, CA5.6, CA5.11, CA6.1.
 - [ ] T012 Minha conta:
-  - teste antes: trocar nome; trocar senha (pede a atual, 403 `senha_atual_incorreta`, erros contam no bloqueio, encerra as outras sessões, invalida outros links, avisa); pedir troca de e-mail (exige a senha atual; nada muda até confirmar; aviso ao antigo no pedido e na confirmação; confirmar apaga os tokens pendentes e derruba as outras sessões; e-mail já usado dá 409 mesmo se alguém convidou no meio); aparelhos (listar, desconectar um, sair de todos os outros, id de outra pessoa dá 404); campo extra (`papel`, `situacao`, `email`) recusado; teto de e-mails por hora;
+  - teste antes: trocar nome; trocar senha (pede a atual, 403 `senha_atual_incorreta`, erros contam no bloqueio, encerra as outras sessões, invalida outros links, avisa); pedir troca de e-mail (exige a senha atual, ausente é 400, errada é 403, e passa pela fila de hash; nada muda até confirmar; aviso ao antigo no pedido e na confirmação; confirmar apaga os tokens pendentes e derruba todas as sessões da pessoa; e-mail já usado dá 409 mesmo se alguém convidou no meio); aparelhos (listar, desconectar um, sair de todos os outros, id de outra pessoa dá 404); campo extra (`papel`, `situacao`, `email`) recusado; teto de e-mails por hora;
   - `modules/minha-conta/`.
   - Critérios: CA1.13, CA1.13b, CA1.13c, CA1.13d, CA1.14, CA2.8, CA3.7, CA3.11, CA4.7, CA5.10, CA5.11.
 - [ ] T013 Comandos `criar-admin` e `recuperar-admin`:
@@ -79,11 +79,11 @@ Regras:
   - ajusta o que faltar (limite por IP nas rotas marcadas, serializadores).
   - Critérios: CA2.8, CA3.10, CA5.3, CA5.4, CA7.6, CA7.7, CA7.8, CA7.9.
 - [ ] T015 Limpeza periódica:
-  - teste antes: com 100 mil linhas vencidas (sessões, tokens, `tentativa_desconhecida` e `atividade` de mais de 12 meses), a limpeza termina em lotes em menos de 5 s e some só o que venceu; o teto de 200 mil linhas de `tentativa_desconhecida`;
+  - teste antes: com 100 mil linhas vencidas (sessões, tokens, `tentativa_desconhecida` e `atividade` de mais de 12 meses), a limpeza roda em lotes pela chave primária (cada lote < 1 s, para quando apaga menos de 5.000, pausa curta, prazo de 60 s) e some só o que venceu (a linha ainda bloqueada fica); passar de 200 mil linhas de `tentativa_desconhecida` limpa os vencidos e alerta, sem nunca parar de criar linha;
   - função de limpeza e o gatilho horário no `server.ts` (com `unref`, parado no desligamento).
   - Critérios: CA5.7.
 - [ ] T016 Performance:
-  - medir com o medidor da Fase 0, com 1, 2 e todas as CPUs: autenticação (1 consulta, p95 < 15 ms; 50 mil sessões semeadas e `ANALYZE` antes do `EXPLAIN (ANALYZE, BUFFERS)`), login (p95 < 800 ms com 5 simultâneos, atraso do laço < 50 ms), 50 logins simultâneos (503 em < 100 ms e rota pública com p95 < 300 ms), lista de 100 usuários; salvar os resultados e o `EXPLAIN` em `docs/perf/`;
+  - medir com o medidor da Fase 0, com 1, 2 e todas as CPUs: autenticação (1 consulta, p95 < 15 ms; 50 mil sessões semeadas e `ANALYZE` antes do `EXPLAIN (ANALYZE, BUFFERS)`), login (p95 < 800 ms com 5 simultâneos, atraso do laço < 50 ms), 50 logins simultâneos (503 em < 100 ms e rota pública com p95 < 300 ms), lista de 100 usuários; salvar os resultados, o `EXPLAIN` da autenticação e o de cada `DELETE` da limpeza (100 mil linhas) em `docs/perf/`;
   - ajustar índice ou parâmetro só se uma meta falhar (com o motivo registrado).
   - Critérios: §5 da spec.
 - [ ] T017 Documentação e fechamento:
@@ -127,6 +127,7 @@ Regras:
 | CA4.1, CA4.4, CA4.9 | T011 |
 | CA4.2, CA4.3 | T004, T010 |
 | CA4.5, CA4.6, CA4.10 | T009 |
+| CA4.11 | T010, T011 |
 | CA4.7 | T012 |
 | CA4.8 | T008 |
 | CA5.1 | T009 |

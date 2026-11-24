@@ -1,6 +1,6 @@
 # Spec 002: Acesso e usuários (Fase 1 da API do catálogo)
 
-- **Status:** Em revisão (rodada 2 dos revisores de segurança e de performance, depois a aprovação do responsável)
+- **Status:** Aguardando aprovação do responsável (os revisores de segurança e de performance aprovaram na 2ª rodada, sem Crítico nem Alto)
 - **Criada em:** 2026-11-24 · **Revisada em:** 2026-11-24 (1ª rodada: segurança reprovou com 3 Altos e 13 Médios, performance com 1 Alto e 6 Médios; tudo incorporado abaixo)
 - **Fonte:** `docs/especificacao.md` (seções "Administração, login e usuários", "Modelo de dados e API" e "Requisitos não funcionais") e `PROMPT_BACKEND_FALCAO.md` (seções 6, 7.1 e 11, Fase 1)
 - **Depende de:** spec 000 (fundação), já concluída na branch `feat/api-fundacao`
@@ -51,7 +51,7 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 | RN22 | Limite de tentativas: login e "esqueci a senha", por IP **e** por e-mail; aceitar convite, redefinir e confirmar troca, por IP (o link de 256 bits já é o identificador). Há ainda um teto de envios de e-mail por hora por pessoa que dispara convite, reenvio ou troca de e-mail. | especificação, "Requisitos não funcionais"; prompt 7.1 |
 | RN23 | Links de e-mail (convite, redefinição, troca de e-mail) são aleatórios (256 bits), guardados só como hash, de uso único e com validade (7 dias, 1 hora, 1 hora). Reenviar invalida o anterior. Só vale se a pessoa estiver no estado certo (convidado para o convite; ativa para redefinir e trocar e-mail). | especificação, modelo `token`; prompt 7.1; revisão de segurança |
 | RN24 | Login e "esqueci a senha" respondem igual exista ou não o e-mail, **inclusive no tempo de resposta**, e os avisos por e-mail (bloqueio, senha alterada) saem sempre depois da resposta. | prompt 7.1 (anti-enumeração) |
-| RN25 | Fica gravado em `atividade`: login (sucesso) e falha de login de conta que existe, bloqueio, ações sobre usuários, exibição do link de convite ao Administrador, troca de senha e de e-mail, e as ações dos comandos de instalação, com quem, quando, o quê e o IP (D22). O `resumo` é estruturado e **nunca leva nome nem e-mail** (a tela monta o texto pelo `id`). Falha de login de e-mail desconhecido vai só para o log de segurança. Registros com mais de 12 meses são apagados. | especificação, modelo `atividade`; prompt 6 e 7.1; D22; revisão de segurança e de performance |
+| RN25 | Fica gravado em `atividade`: login (sucesso) e falha de login de conta que existe, bloqueio (uma linha por bloqueio, não uma por tentativa), aceite do convite, redefinição e troca de senha, troca de e-mail, ações sobre usuários, exibição do link de convite ao Administrador e as ações dos comandos de instalação, com quem, quando, o quê e o IP (D22). O `resumo` é estruturado e **nunca leva nome nem e-mail** (a tela monta o texto pelo `id`). Falha de login de e-mail desconhecido vai só para o log de segurança. Registros com mais de 12 meses são apagados. | especificação, modelo `atividade`; prompt 6 e 7.1; D22; revisão de segurança e de performance |
 | RN26 | As respostas nunca trazem hash de senha, hash de token, token ou campo interno. | prompt 6 e 7.1 |
 | RN27 | Há um **log de segurança separado** (login, falhas, bloqueios, CSRF recusado, falha de e-mail) e **nenhum log** guarda senha, link, token, cookie, token CSRF nem e-mail (no lugar do e-mail, um identificador derivado que não se desfaz). | prompt 6; revisão de segurança |
 | RN28 | Trabalho caro tem teto: no máximo um número pequeno de hashes de senha ao mesmo tempo, com fila curta e prazo. Passou disso, a resposta é 503 imediata em vez de esperar. | revisão de performance |
@@ -87,9 +87,9 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - **CA1.12:** Dado um usuário, quando o Administrador o exclui digitando EXCLUIR, então nome, e-mail, hash da senha, sessões e links somem, o `id` fica e o histórico passa a dizer "Usuário excluído". O e-mail liberado pode ser convidado de novo.
 - **CA1.12b:** Dada uma exclusão, quando se varrem `usuario`, `token`, `sessao` e `atividade`, então nenhum nome nem e-mail do excluído aparece (nem o e-mail novo de uma troca pendente), e as linhas de `atividade` seguem com o `id`.
 - **CA1.13:** Dado um usuário logado, quando muda o nome, então vale na hora. Quando troca a senha informando a atual, as outras sessões caem, os outros links de redefinição morrem e chega o aviso.
-- **CA1.13b:** Dado o pedido de troca de e-mail, quando a senha atual falta ou está errada, então é recusado (403 `senha_atual_incorreta`) e nada é gravado nem enviado.
+- **CA1.13b:** Dado o pedido de troca de e-mail, quando a senha atual falta, então é recusado com 400 `validacao`; quando está errada, com 403 `senha_atual_incorreta`; nos dois casos nada é gravado nem enviado.
 - **CA1.13c:** Dado o pedido de troca de e-mail com a senha atual certa, então nada muda até a confirmação no e-mail novo, e o endereço **antigo** recebe um aviso do pedido.
-- **CA1.13d:** Dada a confirmação no e-mail novo, então o e-mail muda, o link deixa de funcionar, um aviso chega ao endereço antigo, os outros links pendentes são apagados e as outras sessões caem.
+- **CA1.13d:** Dada a confirmação no e-mail novo, então o e-mail muda, o link deixa de funcionar, um aviso chega ao endereço antigo, os outros links pendentes são apagados e todas as sessões da pessoa caem (a confirmação vem do e-mail, sem sessão própria).
 - **CA1.14:** Dado um usuário logado, quando abre Aparelhos, então vê só as próprias sessões, e pode desconectar uma ou "sair de todos os outros".
 - **CA1.15:** Dado um Administrador, quando lista os usuários, então vê 25 por página, com filtro por situação (convite pendente, convite expirado, ativo, bloqueado, desativado). "Convite expirado" é a pessoa convidada sem nenhum link ainda válido, e continua assim depois da limpeza dos links vencidos.
 - **CA1.16:** Dado um Administrador ativo que perdeu o acesso (por exemplo, a conta bloqueada sem outro Administrador), quando o desenvolvedor roda o comando de recuperação com o e-mail dele, então ele recebe um link de redefinição (nunca uma senha), e a ação fica registrada.
@@ -98,7 +98,7 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - **CA2.1:** Dada uma senha com menos do mínimo, só letras, só números, igual ao e-mail, presente na lista de senhas comuns ou com mais de 128 caracteres, quando é enviada, então é recusada com 400 `validacao` e a mensagem do campo `senha` diz qual regra falhou. A lista ignora maiúsculas e variações de Unicode.
 - **CA2.2:** Dado um e-mail com formato inválido, fora de ASCII ou maior que 254 caracteres, quando é enviado, então é recusado com 400. O e-mail é guardado sem espaços nas pontas e em minúsculas ("Ana@X.com" e "ana@x.com" são o mesmo).
 - **CA2.3:** Dado um convite com e-mail já cadastrado (inclusive de usuário desativado), quando é enviado, então a resposta é 409 `conflito` com o erro no campo `email`.
-- **CA2.4:** Dado um nome vazio, com mais de 120 caracteres, com quebra de linha ou caractere de controle, ou um papel que não seja Administrador nem Editor, quando é enviado, então é recusado com 400 e o erro aponta o campo.
+- **CA2.4:** Dado um nome vazio, com mais de 120 caracteres, com quebra de linha, caractere de controle, `://` ou `www.`, ou um papel que não seja Administrador nem Editor, quando é enviado, então é recusado com 400 e o erro aponta o campo.
 - **CA2.5:** Dado um link de convite, de redefinição ou de troca de e-mail inexistente, vencido, já usado ou de outro tipo, quando é usado, então a resposta é a mesma (400 `link_invalido`), sem dizer qual dos casos.
 - **CA2.6:** Dado um login com campo vazio, quando é enviado, então o erro 400 aponta o campo. Dadas credenciais erradas, então a resposta é 401 `credenciais_invalidas` com a mensagem genérica.
 - **CA2.7:** Dada a exclusão sem a confirmação EXCLUIR, quando é enviada, então é recusada com 400.
@@ -126,21 +126,22 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - **CA4.2:** Dado o mesmo link de convite (ou de redefinição) usado ao mesmo tempo em duas abas, então só um pedido tem sucesso e o outro recebe `link_invalido`.
 - **CA4.3:** Dado o Administrador reenviando o convite enquanto a pessoa aceita o link antigo, então o resultado é um dos dois (aceita o antigo e o novo morre, ou o antigo morre), nunca os dois links valendo.
 - **CA4.4:** Dados dois convites ao mesmo tempo para o mesmo e-mail, então um nasce (201) e o outro recebe 409.
-- **CA4.5:** Dadas várias senhas erradas ao mesmo tempo para a mesma conta, então todas contam (nenhuma contagem se perde) e a conta bloqueia depois da quinta.
+- **CA4.5:** Dadas várias senhas erradas ao mesmo tempo para a mesma conta, então todas contam (nenhuma contagem se perde), a conta bloqueia depois da quinta e no máximo cinco senhas chegam a ser avaliadas, mesmo em paralelo.
 - **CA4.6:** Dados dois logins ao mesmo tempo da mesma conta, então nascem duas sessões independentes.
 - **CA4.7:** Dada a troca de e-mail confirmada para um endereço que outra pessoa acabou de receber em convite, então a unicidade vale e a confirmação é recusada com 409.
 - **CA4.8:** Dada a desativação de um usuário com requisições dele em andamento, então a próxima requisição que chegar depois já é recusada.
 - **CA4.9:** Dados seis pedidos de desativar ao mesmo tempo, então todos terminam sem 503 (a espera pela trava não esgota as conexões do banco).
-- **CA4.10:** Dado um login ao mesmo tempo da desativação da mesma conta, então nenhuma sessão válida sobra depois da desativação.
+- **CA4.10:** Dado um login ao mesmo tempo da desativação da mesma conta, então nenhuma sessão válida sobra depois da desativação, e reativar não a ressuscita.
+- **CA4.11:** Dado aceitar convite ou redefinir senha ao mesmo tempo da desativação da mesma pessoa, então nenhuma sessão válida sobra, e reativar não a ressuscita.
 
 ### Limites
-- **CA5.1:** Dadas senhas erradas seguidas em 15 min, então as cinco primeiras recebem 401 e a conta fica pausada por 15 min; durante a pausa, até a senha correta recebe 423 `conta_bloqueada` (a mesma resposta para e-mail que existe ou não). Passado o prazo, volta a aceitar. Um login certo zera a contagem. O aviso "sua conta foi bloqueada" sai uma vez por bloqueio.
-- **CA5.2:** Dado o quarto pedido de "esqueci a senha" na mesma hora para o mesmo e-mail, então a resposta é a mesma de sempre, mas nenhum e-mail sai.
+- **CA5.1:** Dadas senhas erradas seguidas em 15 min, então as cinco primeiras recebem 401 e a conta fica pausada por 15 min; durante a pausa, até a senha correta recebe 423 `conta_bloqueada` (a mesma resposta para e-mail que existe ou não). Passado o prazo, volta a aceitar. Um login certo zera a contagem. A resposta 423 sai sem calcular hash. O aviso "sua conta foi bloqueada" sai uma vez por bloqueio.
+- **CA5.2:** Dado o quarto pedido de "esqueci a senha" na mesma hora para o mesmo e-mail, então a resposta é a mesma de sempre, mas nenhum e-mail sai. Dados 10 pedidos ao mesmo tempo, saem no máximo 3 e-mails.
 - **CA5.3:** Dadas muitas tentativas do mesmo IP em login, "esqueci a senha", aceitar convite, redefinir ou confirmar troca, quando passam do limite, então recebem 429 `muitas_requisicoes` **antes** de qualquer hash (valor padrão na D24).
 - **CA5.4:** Os limites de tamanho valem antes de qualquer processamento caro: nome até 120, e-mail até 254, senha até 128 caracteres, corpo das rotas de acesso até 10 KB.
 - **CA5.5:** Dado um convite de 7 dias e um link de redefinição ou de troca de e-mail de 1 hora, quando passa o prazo (relógio controlado no teste), então o link deixa de valer; no último instante dentro do prazo ainda vale.
 - **CA5.6:** Dadas mais de 25 pessoas cadastradas, quando se lista, então a lista é paginada de 25 em 25, com o total.
-- **CA5.7:** Dados sessões, links, contadores de tentativa e registros de `atividade` com mais de 12 meses vencidos, inclusive em grande quantidade (100 mil linhas), quando a limpeza periódica roda, então eles somem em lotes, dentro do tempo limite do banco; o que ainda vale fica intacto.
+- **CA5.7:** Dados sessões, links, contadores de tentativa e registros de `atividade` com mais de 12 meses vencidos, inclusive em grande quantidade (100 mil linhas), quando a limpeza periódica roda, então eles somem em lotes, cada lote dentro do tempo limite do banco; o que ainda vale fica intacto.
 - **CA5.8:** Dado o trabalho de hash no limite (fila cheia ou espera acima do prazo), quando chega mais um login, aceitar convite, redefinição ou troca de senha, então a resposta é 503 `indisponivel` imediata, com `Retry-After`, sem calcular o hash, e o resto da API segue respondendo.
 - **CA5.9:** Dado um link inexistente, vencido ou de pessoa no estado errado, quando chega com uma senha, então não se calcula hash. Dada uma senha que não cumpre as regras, então o link **não** é consumido.
 - **CA5.10:** Dadas senhas atuais erradas seguidas em "trocar senha" ou "trocar e-mail", então elas contam nas mesmas tentativas do login, e no limite a conta bloqueia e essas rotas também respondem 423.
@@ -154,13 +155,13 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - **CA6.5:** Dado o serviço de e-mail lento, quando a requisição envia e-mail, então ela não espera mais que o limite de tempo definido no plano (um serviço lento não prende o login nem as conexões do banco), e e-mails demais pendentes são descartados com registro no log, em vez de acumular.
 
 ### Anti-enumeração, tokens e registro
-- **CA7.1:** Dados um e-mail que existe e um que não existe, quando alguém tenta entrar com senha errada, então status, corpo e cabeçalhos são iguais e o tempo de resposta é comparável. O mesmo vale para conta com convite pendente, desativada (senha errada), bloqueada e para a quinta tentativa: o servidor faz o mesmo trabalho de hash em todos os casos sem hash válido.
+- **CA7.1:** Dados um e-mail que existe e um que não existe, quando alguém tenta entrar com senha errada, então status, corpo e cabeçalhos são iguais e o tempo de resposta é comparável. O mesmo vale para conta com convite pendente, desativada (senha errada) e para a quinta tentativa: o servidor faz o mesmo trabalho de hash em todos os casos sem hash válido. A resposta de conta bloqueada (423) é igual para e-mail que existe ou não e sai sem hash.
 - **CA7.2:** Dado "esqueci a senha" com e-mail que existe ou não, então a resposta é igual e sai **antes** de qualquer consulta ao banco ou envio de e-mail.
 - **CA7.3:** Dado um e-mail que **não existe**, quando chegam as mesmas tentativas seguidas, então as respostas e o bloqueio são iguais aos de um e-mail que existe (o bloqueio não revela quais e-mails existem).
 - **CA7.4:** Dado um token (de sessão ou de e-mail), então o banco guarda só o hash, o token tem pelo menos 256 bits aleatórios, ele é achado pelo hash (sem comparar a parte do segredo) e as comparações em memória (CSRF) são em tempo constante.
 - **CA7.5:** Dado um login feito com um cookie de sessão antigo ou forjado, então nasce um token novo (nunca se reaproveita o que o cliente mandou) e a sessão do cookie antigo, se existia, é apagada.
 - **CA7.6:** O cookie de sessão sai com `HttpOnly`, `Secure`, `SameSite=Lax` e `Path=/` (no "Manter conectado", com validade igual ao tempo que resta), e as respostas desta fase saem com `Cache-Control: no-store`.
-- **CA7.7:** Dado login (sucesso), falha de conta que existe, bloqueio, ação sobre usuário, exibição de link de convite, troca de senha ou de e-mail ou ação dos comandos de instalação, então uma linha de `atividade` guarda quem, quando, o quê e o IP (D22), sem nome, e-mail, senha, token nem link. Falha de login de e-mail desconhecido vai só para o log de segurança.
+- **CA7.7:** Dado login (sucesso), falha de conta que existe, bloqueio (uma linha por bloqueio), aceite do convite, redefinição ou troca de senha, troca de e-mail, ação sobre usuário, exibição de link de convite ou ação dos comandos de instalação, então uma linha de `atividade` guarda quem, quando, o quê e o IP (D22), sem nome, e-mail, senha, token nem link. Falha de login de e-mail desconhecido vai só para o log de segurança.
 - **CA7.8:** Nenhuma resposta de nenhuma rota desta fase traz hash de senha, hash de token, token ou campo interno (teste que percorre todas as respostas). O usuário na saída só tem `id`, `nome`, `email`, `papel`, `situacao`, `ultimoAcesso` e `criadoEm`.
 - **CA7.9:** Percorridas todas as rotas, com e sem erro, nenhum log (da aplicação ou de segurança) contém senha, link, token, cookie, token CSRF nem e-mail.
 - **CA7.10:** Dado o bloqueio da conta ou a troca de senha, então o aviso por e-mail sai depois da resposta, também no bloqueio.
@@ -196,7 +197,9 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - D24: limite por IP nas rotas de acesso, 20 tentativas por 15 min, além do limite por e-mail e do bloqueio por conta.
 - D25: rotas que a especificação pede sem nome na tabela da API: confirmar a troca de e-mail e "sair de todos os outros". O estado "link expirado ou usado" do Primeiro acesso só aparece depois do envio da senha (não há rota que consulte o link antes).
 - D31: o pedido de troca de e-mail responde 409 quando o endereço já existe (isso permite a quem está logado descobrir e-mails de colegas; aceito porque só a equipe convidada tem login). A confirmação sempre exige o link.
-- D32: o comando de **recuperação** (`recuperar-admin`) não está na especificação; existe para o único Administrador nunca ficar sem acesso.
+- D32: o comando de **recuperação** (`recuperar-admin`) não está na especificação; existe para o único Administrador nunca ficar sem acesso (conta bloqueada ou senha esquecida; se o e-mail cadastrado foi perdido, a saída é a intervenção no banco, documentada na T017).
+
+- D33: a fila de e-mails e avisos vive em memória (perde o pendente se o processo reiniciar); descartar um aviso de segurança grava `atividade`. Não há tabela de saída durável nesta fase.
 
 **Desvios do ASVS nível 2 aceitos pelo responsável**
 - **2.1.1 e 2.1.9** (senha de 12 caracteres, sem regra de composição): mantida a regra da especificação (D28).
@@ -206,13 +209,13 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 ## 7. Checklist de spec pronta
 
 - [x] Toda regra cita a seção de `docs/especificacao.md` (ou o prompt e a revisão).
-- [x] Nenhuma regra inventada; dúvidas e padrões em `docs/decisoes-em-aberto.md` (D21 a D32).
+- [x] Nenhuma regra inventada; dúvidas e padrões em `docs/decisoes-em-aberto.md` (D21 a D33).
 - [x] Critérios Dado/Quando/Então cobrem: caminho feliz, validação, cada papel, concorrência, limites e falhas externas.
 - [x] Metas de segurança e de performance com número.
-- [ ] Cada rota tem schema de entrada `.strict()` e de saída, papel exigido, limite de taxa e entrada na matriz (no `plan.md`).
-- [ ] Cada índice e cada migration têm justificativa (no `plan.md`).
-- [ ] STRIDE sem ameaça sem mitigação (no `plan.md`).
-- [ ] Todo critério de aceite tem teste e tarefa; toda tarefa remete a um critério (no `tasks.md`).
-- [ ] Revisores de segurança e performance sem Crítico nem Alto (rodada 2).
+- [x] Cada rota tem schema de entrada `.strict()` e de saída, papel exigido, limite de taxa e entrada na matriz (plano §2).
+- [x] Cada índice e cada migration têm justificativa (plano §3).
+- [x] STRIDE sem ameaça sem mitigação (plano §5; riscos aceitos marcados).
+- [x] Todo critério de aceite tem teste e tarefa; toda tarefa remete a um critério (plano §6 e `tasks.md`).
+- [x] Revisores de segurança e performance sem Crítico nem Alto (2ª rodada).
 - [x] Zero `[PRECISA ESCLARECER]`.
 - [ ] Aprovação do responsável.
