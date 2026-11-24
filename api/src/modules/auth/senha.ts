@@ -24,7 +24,8 @@ export const PARAMETROS_ATUAIS: ParametrosDoHash = { memoria: 65_536, passes: 3,
 const TAMANHO_DO_SAL = 16;
 const TAMANHO_DO_HASH = 32;
 // Um hash guardado com parâmetros absurdos não pode virar uma arma contra o servidor.
-const LIMITES_ACEITOS = { memoria: 262_144, passes: 10, paralelismo: 4 };
+// O dobro da memória e do tempo atuais: com 2 hashes ao mesmo tempo, o pico fica em 256 MiB.
+const LIMITES_ACEITOS = { memoria: 131_072, passes: 6, paralelismo: 4 };
 
 const COMUNS = new Set<string>(senhasComuns);
 const calcular = promisify(argon2);

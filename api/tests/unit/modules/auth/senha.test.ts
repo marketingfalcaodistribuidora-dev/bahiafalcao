@@ -97,6 +97,23 @@ describe("hash Argon2id", () => {
     expect(precisaDeNovoHash(hash)).toBe(false);
   });
 
+  it("um hash guardado com memória acima do teto (128 MiB) é recusado, e pede um novo hash", async () => {
+    const pesado = await gerarHash("Cavalo-Azul-7Lua", { memoria: 200_000, passes: 1, paralelismo: 1 });
+
+    expect(await verificarHash("Cavalo-Azul-7Lua", pesado)).toBe(false);
+    expect(precisaDeNovoHash(pesado)).toBe(true);
+  });
+
+  it("um hash guardado com passes demais é recusado", async () => {
+    const demorado = await gerarHash("Cavalo-Azul-7Lua", { memoria: 8, passes: 7, paralelismo: 1 });
+
+    expect(await verificarHash("Cavalo-Azul-7Lua", demorado)).toBe(false);
+  });
+
+  it("um hash guardado malformado pede um novo hash", () => {
+    expect(precisaDeNovoHash("não é um hash")).toBe(true);
+  });
+
   it("o hash falso tem os mesmos parâmetros do hash de verdade e nunca confere", async () => {
     const falso = await criarHashFalso();
 

@@ -70,7 +70,8 @@ export class FilaDeHash {
   /** Repõe as fichas do teto global na taxa de `hashesPorSegundo`, até a rajada. */
   private reporFichas(): void {
     const agora = this.opcoes.relogio.agora();
-    const reposicao = ((agora - this.ultimaReposicao) * this.opcoes.hashesPorSegundo) / 1_000;
+    // Relógio que anda para trás (ajuste de NTP) não pode consumir as fichas que restam.
+    const reposicao = (Math.max(0, agora - this.ultimaReposicao) * this.opcoes.hashesPorSegundo) / 1_000;
     this.fichas = Math.min(this.opcoes.hashesPorSegundo, this.fichas + reposicao);
     this.ultimaReposicao = agora;
   }
@@ -91,7 +92,8 @@ export class FilaDeHash {
       const espera: Espera = {
         liberar,
         temporizador: setTimeout(() => {
-          this.esperando.splice(this.esperando.indexOf(espera), 1);
+          const posicao = this.esperando.indexOf(espera);
+          if (posicao >= 0) this.esperando.splice(posicao, 1);
           // Quem desistiu sem rodar devolve a ficha que tinha pegado.
           this.fichas = Math.min(this.opcoes.hashesPorSegundo, this.fichas + 1);
           recusar(new ErroIndisponivel(RETRY_AFTER_SEGUNDOS));

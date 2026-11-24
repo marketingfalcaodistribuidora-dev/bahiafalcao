@@ -197,6 +197,18 @@ describe("FilaDeHash: teto global por segundo", () => {
     expect(denovo).toBe("depois de 1 s");
   });
 
+  it("um relógio que anda para trás (ajuste de NTP) não consome as fichas que restam", async () => {
+    const relogio = relogioFixo();
+    const fila = new FilaDeHash(opcoes({ concorrencia: 50, hashesPorSegundo: 8, relogio }));
+    for (let i = 0; i < 4; i++) await fila.executar(() => Promise.resolve(i));
+
+    relogio.avancar(-10_000);
+    const resultados = [];
+    for (let i = 0; i < 4; i++) resultados.push(await fila.executar(() => Promise.resolve("ainda cabe")));
+
+    expect(resultados).toEqual(["ainda cabe", "ainda cabe", "ainda cabe", "ainda cabe"]);
+  });
+
   it("a recusa pelo teto não deixa permissão nem vaga presa: passado o tempo, a próxima roda na hora", async () => {
     const relogio = relogioFixo();
     const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 8, relogio }));
