@@ -30,10 +30,11 @@ async function mensagensQueRecusam(codigo: string): Promise<string> {
   return (await recusas(codigo)).map((r) => r.mensagem).join("\n");
 }
 
-// Montar o programa do TypeScript leva ~2 s; fica fora do tempo do primeiro caso.
+// Montar o programa do TypeScript leva ~2 s (mais de 10 s com a integração rodando junto, na
+// cobertura); fica fora do tempo do primeiro caso, com folga para a máquina carregada.
 beforeAll(async () => {
   await eslint.lintText("", { filePath: `${pastaDaApi}tests/unit/lint/exemplo-virtual.ts` });
-});
+}, 60_000);
 
 describe("lint da API (CA4.4)", () => {
   it("aceita código comum, sem nada proibido", async () => {
