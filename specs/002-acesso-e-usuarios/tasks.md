@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 3 de 17
+- **Progresso:** 4 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -22,7 +22,7 @@ Regras:
   - teste antes: regras (mínimo configurável, letra e número, diferente do e-mail, fora da lista com NFKC e minúsculas, máximo 128), hash e verificação Argon2id no formato PHC, rehash quando os parâmetros mudam, hash falso com os mesmos parâmetros, uma permissão por hash liberada em `finally` e nunca aninhada, fila de 8 e prazo de 2 s com 503 `indisponivel` e `Retry-After`, teto global por segundo, concorrência por CPU;
   - `modules/auth/senha.ts`, a lista de senhas comuns e o script que a gera.
   - Critérios: CA2.1, CA5.4, CA5.8, CA7.1 (base).
-- [ ] T004 Tokens:
+- [x] T004 Tokens (feita em 24/11/2026: 19 testes vistos vermelhos antes, 3 unitários e 16 de integração passando, inclusive quatro consumos simultâneos com um só vencedor; as corridas com desativar e reenviar do CA4.3 são provadas na T010):
   - teste antes: 256 bits, só o hash guardado, validade (relógio controlado), uso único atômico com duas chamadas ao mesmo tempo, estado esperado da pessoa (convidado ou ativa), invalidar sem apagar, contagem por `criado_em` na última hora, redefinir ou trocar a senha invalida os outros links, só um `trocar_email` pendente, comparação em tempo constante onde há comparação em memória;
   - `modules/auth/tokens.ts` (service e repository).
   - Critérios: CA1.6b, CA2.5, CA2.9, CA4.2, CA4.3, CA5.5, CA7.4.
