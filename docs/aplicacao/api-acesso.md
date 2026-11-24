@@ -1,0 +1,64 @@
+# API do catálogo: acesso e usuários (Fase 1, spec 002)
+
+O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
+
+**Estado:** bloco A (T001 a T005) pronto: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. As rotas (login, convite, usuários) chegam nos blocos B e C.
+
+## Configuração de acesso (T001)
+
+`api/src/config/env.ts` ganhou as variáveis do acesso. O `api/.env.example` documenta todas (um teste exige isso) e a API não sobe com valor inválido; a mensagem cita só o nome da variável, nunca o valor.
+
+| Variável | Regra | Padrão |
+|---|---|---|
+| `SEGREDO_DA_APLICACAO` | obrigatória; base64 de pelo menos 32 bytes; deriva as chaves do CSRF e do bloqueio por e-mail desconhecido | nenhum |
+| `URL_DA_ADMIN` | base dos links dos e-mails, sem barra no fim; `https` (`http://localhost` só em `development`) | nenhum |
+| `ORIGENS_DA_ADMIN` | origens exatas de onde a administração chama a API; subconjunto de `CORS_ORIGENS`; obrigatória fora de teste | nenhuma |
+| `EMAIL_PROVEDOR` | `mailpit` (só fora de produção) ou `resend` | `mailpit` |
+| `EMAIL_REMETENTE` | e-mail | `nao-responda@bahiafalcao.com.br` |
+| `RESEND_API_KEY` | obrigatória com `resend`; segredo, nunca em log nem resposta | nenhuma |
+| `MAILPIT_URL` / `MAILPIT_AUTH` | URL do Mailpit local / `usuario:senha` opcional (o compose lê a mesma variável em `MP_UI_AUTH`) | `http://127.0.0.1:8025` / sem senha |
+| `SESSAO_INATIVIDADE_MIN` / `SESSAO_LEMBRAR_DIAS` / `SESSAO_TETO_DIAS` | sessão sem uso / com "Manter conectado" / limite absoluto | 480 / 30 / 90 |
+| `CONVITE_DIAS` / `LINK_SENHA_MIN` / `LINK_EMAIL_MIN` | validade dos links | 7 / 60 / 60 |
+| `SENHA_MINIMO` | tamanho mínimo da senha (8 a 64) | 8 |
+| `BLOQUEIO_TENTATIVAS` / `BLOQUEIO_JANELA_MIN` / `BLOQUEIO_PAUSA_MIN` | erros que bloqueiam / janela de contagem / pausa | 5 / 15 / 15 |
+| `LIMITE_ACESSO_POR_IP` / `LIMITE_HASHES_POR_SEGUNDO` / `LIMITE_EMAILS_POR_HORA` | tentativas de acesso por IP e por minuto / teto global de hashes por segundo (mínimo 8) / e-mails por hora | 20 / 10 / 20 |
+| `UV_THREADPOOL_SIZE` | **não é lida pela API**: o Node a lê no início. Com valor menor que 8, o boot registra um aviso, porque o hash de senha divide as threads com DNS e arquivos | 8 no `.env.example` |
+
+**Gerar o segredo:** `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. O valor de exemplo é vazio de propósito: a API recusa subir sem um segredo de verdade.
+
+## Tabelas (T002)
+
+Migration `20261124200000_usuarios_e_sessoes` (com rollback documentado): `usuario`, `token`, `sessao`, `atividade` e `tentativa_desconhecida`.
+
+- **Regras no banco, além da aplicação:** e-mail sempre em minúsculas e único, usuário excluído sem nome nem e-mail (LGPD), senha presente só para quem já tem senha, e-mail novo só no token de troca, tamanhos máximos de cada campo.
+- **Só os índices que uma consulta usa:** e-mail, hash do token, hash da sessão, token por pessoa/tipo/data (conta pedidos por hora), sessão por pessoa, atividade por data e tentativa desconhecida por data.
+- **Histórico sobrevive:** `atividade` não tem cascata (a pessoa nunca é apagada de verdade); `token` e `sessao` têm.
+
+## Senhas e fila de hash (T003)
+
+`api/src/modules/auth/senha.ts` e `fila-de-hash.ts`.
+
+- **Argon2id nativo do Node 26** (`crypto.argon2`: 64 MiB, 3 passes, 1 thread, cerca de 105 ms), no formato PHC. Sem pacote novo. `precisaDeNovoHash` indica quando os parâmetros guardados ficaram para trás.
+- **Regras da senha:** mínimo configurável, letra e número, diferente do e-mail, fora de uma lista de 21.433 senhas comuns (fonte, licença e SHA-256 em `docs/dependencias.md`), no máximo 128 caracteres. Tudo em Unicode normalizado (NFKC), então a mesma senha digitada de outro jeito vale igual.
+- **Hash falso** com os mesmos parâmetros: e-mail que não existe gasta o mesmo tempo de um que existe.
+- **Fila de hash:** o hash é caro (CPU e 64 MiB), então uma permissão por hash (liberada em `finally`), concorrência por CPU, fila de 8, espera de no máximo 2 s e um teto global por segundo. Passou disso, responde 503 `indisponivel` com `Retry-After`, sem calcular nada. Assim uma enxurrada de logins falsos não derruba o servidor.
+
+## Tokens de e-mail (T004)
+
+`api/src/modules/auth/tokens.ts`: convite, redefinição de senha e troca de e-mail.
+
+- 256 bits aleatórios em base64url; o banco guarda só o SHA-256. Como o token é achado pelo hash de um segredo de 256 bits, não há comparação parcial: não há ataque de tempo.
+- **Uso único e atômico:** um `UPDATE` decide quem usa primeiro, só antes de `expira_em` e só se a pessoa está no estado certo (convidada para o convite; ativa para redefinir e trocar e-mail). Link de quem foi desativado ou excluído depois da emissão não vale. A resposta é a mesma para link inexistente, vencido, usado ou de pessoa em outro estado.
+- **Reenviar invalida os anteriores marcando `invalidado_em`**, sem apagar, porque a contagem de pedidos por hora (3 por hora no "esqueci a senha") lê `criado_em`.
+- `consultarLink` confere se o link vale **antes** de qualquer hash, sem gastá-lo: link falso não custa um hash de 100 ms.
+- As funções que gravam (`emitirToken`, `consumirToken`, invalidar e apagar) só aceitam uma transação. Quem chama trava a linha da pessoa antes (ordem de travas do plano); `emitirToken` não confere a situação da pessoa.
+
+## E-mail e fila de tarefas (T005)
+
+`api/src/modules/email/`.
+
+- **`EmailSender`** é a única coisa que o resto da API conhece: `enviar({ para, assunto, texto })`. Adaptadores por HTTP com `fetch`, sem pacote novo: **Resend** (produção) e **Mailpit** (local, com `MAILPIT_AUTH` opcional e testado contra o Mailpit de verdade). Há também o `EmailDeMemoria`, para os testes.
+- **Defesas do envio:** tempo limite de 5 s, sem seguir redirecionamento, corpo da resposta sempre solto (o socket volta ao pool) e erro de mensagem fixa, que nunca repete chave, endereço nem texto.
+- **Modelos de texto puro** (`modelos.ts`): convite, redefinição, confirmação da troca, aviso de senha alterada, de conta bloqueada e os dois avisos ao endereço antigo da troca. O nome da pessoa só vai no corpo (nunca no assunto), em uma linha e sem caracteres de controle ou de formatação. O token vai no fragmento do link (`#token=`), que não chega a servidor, log nem cabeçalho `Referer`. Nos avisos ao endereço antigo o e-mail novo aparece mascarado (`n***@exemplo.com`), para o dono do endereço antigo reconhecer a troca sem que o aviso entregue o endereço novo (D34).
+- **`FilaDeTarefas`:** e-mails e avisos saem **fora da requisição**. Duas faixas (avisos de segurança e "esqueci a senha") com vez alternada, para uma enxurrada de pedidos de senha nunca segurar um aviso de segurança. Cada faixa tem tamanho máximo; cheia, descarta e o descarte vai ao log amostrado (uma linha por intervalo, com a contagem). Uma tarefa que falha, ou um callback de log que falha, não derruba a fila nem o processo. `fechar` e `esvaziar(prazo)` servem ao desligamento.
+- **O que fica para a T009**, quando a fila é ligada ao servidor: as duas instâncias (tarefas de banco com concorrência 2 e envio com 5), os tamanhos 100 e 20, o `emailEnviado` no log e a gravação em `atividade` do aviso de segurança descartado.

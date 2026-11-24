@@ -2,6 +2,25 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As datas são de 2026.
 
+## [Não lançado] - Acesso e usuários (Fase 1, spec 002), em andamento
+
+### Adicionado (bloco A: T001 a T005)
+
+- Configuração do acesso: segredo da aplicação (base64, 32 bytes ou mais, com aleatoriedade mínima), `URL_DA_ADMIN`, origens da administração, prazos de sessão, convite e links, bloqueio, limites e e-mail (Resend ou Mailpit, com `MAILPIT_AUTH` opcional). Todas documentadas no `.env.example`.
+- Migration `20261124200000_usuarios_e_sessoes`: `usuario`, `token`, `sessao`, `atividade` e `tentativa_desconhecida`, com `CHECK`s e só os índices usados.
+- Senhas com Argon2id nativo do Node 26 (sem pacote novo), regras com lista de 21.433 senhas comuns, hash falso e fila de hash com teto (503 com `Retry-After`).
+- Tokens de convite, redefinição e troca de e-mail: 256 bits, só o SHA-256 no banco, uso único atômico.
+- E-mail por `fetch` (Resend e Mailpit), modelos de texto puro e fila de tarefas em duas faixas.
+
+### Corrigido (review-gate do bloco A)
+
+- A fila de tarefas não derruba mais o processo quando um callback de log lança.
+- Envio de e-mail com tempo limite de 5 s e sem seguir redirecionamento.
+- Hash guardado com parâmetros acima de 128 MiB ou 6 passes é recusado; o balde de fichas ignora relógio que anda para trás.
+- `URL_DA_ADMIN` e `MAILPIT_URL` recusam caractere escondido (e `MAILPIT_URL`, usuário e senha); `EMAIL_REMETENTE` aceita só o formato simples.
+- O nome da pessoa nos e-mails perde também os caracteres de formato do Unicode.
+- `tokens.ts` separado em regra e repositório; as funções que gravam só aceitam transação.
+
 ## [0.1.0] - Fundação (Fase 0, spec 000), 23/11
 
 ### Adicionado

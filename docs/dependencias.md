@@ -114,7 +114,7 @@ Mesma regra dos pacotes: versão com 7 dias ou mais, fixada por digest (lista mu
 | Imagem | Versão | Publicada | Mais nova | Motivo |
 |---|---|---|---|---|
 | `postgres` (oficial) | 17.11-alpine, `sha256:e5d2edd2…4700d0` | 11/11/2026 | 17.12-alpine (21/11): trocar a partir de 28/11/2026 | Banco local e da medição de performance |
-| `axllent/mailpit` | v1.33.1, `sha256:aef2aacc…7761ce` | 07/11/2026 | v1.34.0 (17/11): trocar a partir de 24/11/2026 | "Falso e-mail" local até a Fase 1 (decisão R8) |
+| `axllent/mailpit` | v1.33.1, `sha256:aef2aacc…7761ce` | 07/11/2026 | v1.34.0 (17/11): trocar a partir de 24/11/2026 | "Falso e-mail" do ambiente local de desenvolvimento (decisão R8) |
 
 ## Dados versionados (não são pacotes)
 
@@ -126,7 +126,7 @@ Para regenerar: baixe o arquivo bruto de novo, confira o SHA-256 acima e rode `n
 
 ## Fases seguintes (a verificar quando a fase começar)
 
-**Fase 1 (acesso e usuários): nenhum pacote novo** (decisão de 24/11/2026, spec 002). O Argon2id vem do `crypto` do Node 26 (`crypto.argon2`), o CSRF é código próprio e o e-mail usa `fetch`; por isso `argon2` e `@fastify/csrf-protection` saíram da lista. A lista de senhas comuns é um **dado** versionado (fonte e licença serão anotadas na T001).
+**Fase 1 (acesso e usuários): nenhum pacote novo** (decisão de 24/11/2026, spec 002). O Argon2id vem do `crypto` do Node 26 (`crypto.argon2`), o CSRF é código próprio e o e-mail usa `fetch`; por isso `argon2` e `@fastify/csrf-protection` saíram da lista. A lista de senhas comuns é um **dado** versionado (fonte e licença na seção "Dados versionados", acima).
 
 
 `sharp`, `file-type` e `@fastify/multipart` (Fase 3), `@fastify/compress` e `autocannon` ou k6 (Fase 4), leitor de planilha (`exceljs` ou a distribuição oficial do SheetJS, Fase 5), Stryker (Fase 7).

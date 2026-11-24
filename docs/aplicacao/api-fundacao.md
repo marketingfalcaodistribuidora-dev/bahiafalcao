@@ -172,6 +172,7 @@ Os containers só sobem com o `db:subir`. Eles não voltam sozinhos quando o Doc
 - **A mensagem de erro cita o nome e o motivo, nunca o valor.** Ex.: `DATABASE_URL (precisa ser uma URL postgresql://…)`. O valor pode ser uma senha, e a mensagem vai para o log.
 - **Duas camadas:** o Zod valida cada variável sozinha. As regras que dependem do ambiente ("`localhost` só em desenvolvimento", "proibido em produção") rodam depois. Todos os erros saem juntos, para corrigir tudo de uma vez.
 - **Padrão mais fechado:** sem configurar, não há CORS, não se confia em proxy nenhum, o `/docs` fica fechado e o limite de requisições fica ligado.
+- **As variáveis do acesso (Fase 1)** estão em `docs/aplicacao/api-acesso.md`.
 - **Variáveis desconhecidas são ignoradas:** o `api/.env` também guarda as do `docker-compose` (`POSTGRES_USUARIO`, `POSTGRES_SENHA`), que a API não usa.
 - **O `api/.env.example` não fica para trás:** um teste confere que ele documenta todas as variáveis que a API lê.
 - **Cobertura:** `src/config/` entrou na exigência de 90%. Ficou com 100% das linhas e 91% dos ramos. Também foi provado que a cobertura reprova abaixo do mínimo.

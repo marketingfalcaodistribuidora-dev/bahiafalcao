@@ -4,14 +4,14 @@ Backend do catálogo online da Falcão Distribuidora (autopeças para linha pesa
 
 - **Regras de negócio:** [`docs/especificacao.md`](../docs/especificacao.md).
 - **Regras do código:** [`api/CLAUDE.md`](./CLAUDE.md).
-- **O que existe, como e por quê:** [`docs/aplicacao/api-fundacao.md`](../docs/aplicacao/api-fundacao.md).
+- **O que existe, como e por quê:** [`docs/aplicacao/api-fundacao.md`](../docs/aplicacao/api-fundacao.md) (fundação) e [`docs/aplicacao/api-acesso.md`](../docs/aplicacao/api-acesso.md) (acesso e usuários).
 
 ## Começar
 
 Pré-requisitos: Node 26.13.1 (`.nvmrc`), npm 11.20 ou mais novo, Docker Desktop e gitleaks (`winget install --id Gitleaks.Gitleaks --version 8.30.1 --exact`).
 
 1. Na raiz do repositório, rode `npm ci`. Ele também gera o cliente do Prisma.
-2. Copie `api/.env.example` para `api/.env`. Escolha uma senha (só letras e números) e escreva-a em `POSTGRES_SENHA` e no lugar de `COLOQUE_A_SENHA` na `DATABASE_URL`.
+2. Copie `api/.env.example` para `api/.env`. Escolha uma senha (só letras e números) e escreva-a em `POSTGRES_SENHA` e no lugar de `COLOQUE_A_SENHA` na `DATABASE_URL`. Gere também o segredo da aplicação, sem o qual a API não sobe, e cole em `SEGREDO_DA_APLICACAO`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. As demais variáveis do acesso já vêm com valores de desenvolvimento no `.env.example` (explicadas em `docs/aplicacao/api-acesso.md`).
 3. Suba o banco e o Mailpit: `npm run db:subir -w api`.
 4. Aplique as migrations: `npm run db:aplicar -w api`.
 5. Rode a API: `npm run dev -w api`. Ela responde em http://127.0.0.1:3333/health/live.
