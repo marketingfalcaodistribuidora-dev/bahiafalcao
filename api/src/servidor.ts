@@ -2,6 +2,7 @@
 // API e abre a porta. Separado do server.ts (a porta de entrada do processo) para ser testado.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { montarApp } from "./app.js";
+import { avisosDoAmbiente } from "./config/avisos.js";
 import { lerConfiguracao } from "./config/env.js";
 import { criarBanco, verificadorDoBanco, type Banco } from "./shared/banco.js";
 
@@ -38,6 +39,7 @@ export async function iniciarServidor(
     aoFechar: () => banco.fechar(),
   });
   destino.log = app.log;
+  for (const aviso of avisosDoAmbiente(env)) app.log.warn(aviso);
   registrarExtras?.(app, banco);
 
   try {

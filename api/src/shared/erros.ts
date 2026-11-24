@@ -94,13 +94,18 @@ export class ErroMuitasRequisicoes extends ErroDeDominio {
   }
 }
 
-/** O banco não respondeu a tempo (pool sem conexão livre, banco fora do ar): 503. */
+/**
+ * O serviço não deu conta agora (pool sem conexão livre, banco fora do ar, fila de hash cheia): 503.
+ * Com `retryAfterSegundos`, a resposta manda esperar esse tempo (cabeçalho Retry-After).
+ */
 export class ErroIndisponivel extends ErroDeDominio {
   override readonly name = "ErroIndisponivel";
   readonly codigo = "indisponivel";
   readonly status = 503;
+  readonly retryAfterSegundos?: number;
 
-  constructor() {
+  constructor(retryAfterSegundos?: number) {
     super("O serviço está indisponível no momento. Tente de novo em instantes.");
+    if (retryAfterSegundos !== undefined) this.retryAfterSegundos = retryAfterSegundos;
   }
 }

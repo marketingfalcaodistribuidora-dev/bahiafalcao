@@ -8,6 +8,7 @@ import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import {
   ErroDeDominio,
   ErroDeValidacao,
+  ErroIndisponivel,
   ErroMuitoGrande,
   ErroNaoEncontrado,
   ErroTipoNaoSuportado,
@@ -20,6 +21,9 @@ function responder(resposta: FastifyReply, erro: ErroDeDominio): FastifyReply {
   const corpo = Object.keys(erro.campos).length
     ? { erro: erro.codigo, mensagem: erro.message, campos: erro.campos }
     : { erro: erro.codigo, mensagem: erro.message };
+  if (erro instanceof ErroIndisponivel && erro.retryAfterSegundos !== undefined) {
+    void resposta.header("retry-after", String(erro.retryAfterSegundos));
+  }
   return resposta.code(erro.status).type("application/json; charset=utf-8").send(corpo);
 }
 

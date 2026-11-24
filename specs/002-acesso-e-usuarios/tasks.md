@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 2 de 17
+- **Progresso:** 3 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -18,7 +18,7 @@ Regras:
   - teste antes (integração): e-mail único sem diferenciar maiúsculas, `CHECK` do e-mail minúsculo, excluído sem dados pessoais, token e sessão com hash único, `invalidado_em`, tamanhos máximos, índices existentes (e nenhum a mais);
   - schema e migration revisada, com rollback.
   - Critérios: CA2.2, CA2.3, CA1.12 (base de dados), RN23.
-- [ ] T003 Senhas e fila de hash:
+- [x] T003 Senhas e fila de hash (feita em 24/11/2026: testes vistos vermelhos antes, 361 unitários passando; lista de 21.433 senhas comuns com fonte e licença em `docs/dependencias.md`; aviso do `UV_THREADPOOL_SIZE` no boot; `Retry-After` no 503):
   - teste antes: regras (mínimo configurável, letra e número, diferente do e-mail, fora da lista com NFKC e minúsculas, máximo 128), hash e verificação Argon2id no formato PHC, rehash quando os parâmetros mudam, hash falso com os mesmos parâmetros, uma permissão por hash liberada em `finally` e nunca aninhada, fila de 8 e prazo de 2 s com 503 `indisponivel` e `Retry-After`, teto global por segundo, concorrência por CPU;
   - `modules/auth/senha.ts`, a lista de senhas comuns e o script que a gera.
   - Critérios: CA2.1, CA5.4, CA5.8, CA7.1 (base).

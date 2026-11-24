@@ -116,6 +116,14 @@ Mesma regra dos pacotes: versão com 7 dias ou mais, fixada por digest (lista mu
 | `postgres` (oficial) | 17.11-alpine, `sha256:e5d2edd2…4700d0` | 11/11/2026 | 17.12-alpine (21/11): trocar a partir de 28/11/2026 | Banco local e da medição de performance |
 | `axllent/mailpit` | v1.33.1, `sha256:aef2aacc…7761ce` | 07/11/2026 | v1.34.0 (17/11): trocar a partir de 24/11/2026 | "Falso e-mail" local até a Fase 1 (decisão R8) |
 
+## Dados versionados (não são pacotes)
+
+| Dado | Fonte e licença | Conferência | Uso |
+|---|---|---|---|
+| `api/src/modules/auth/senhas-comuns.json` (21.433 senhas) | [SecLists](https://github.com/danielmiessler/SecLists), arquivo `Passwords/Common-Credentials/Pwdb_top-100000.txt` (as 100.000 senhas mais comuns), baixado em 24/11/2026. Licença **MIT** (Copyright (c) 2018 Daniel Miessler). | SHA-256 do arquivo bruto: `07f876a616f08fb2cc5c3e0ce04e4a6d1123380580472b0997baebc4e8226977`. | Recusar senhas comuns (RN13, CA2.1; ASVS 2.1.7). Fica só o que passaria nas outras regras (8 a 128 caracteres, com letra e número), em minúsculas e Unicode normalizado (NFKC). |
+
+Para regenerar: baixe o arquivo bruto de novo, confira o SHA-256 acima e rode `node api/scripts/gerar-senhas-comuns.ts <arquivo-bruto.txt>`. A lista é pública e não tem segredo; ela não manda nenhuma senha a serviço externo.
+
 ## Fases seguintes (a verificar quando a fase começar)
 
 **Fase 1 (acesso e usuários): nenhum pacote novo** (decisão de 24/11/2026, spec 002). O Argon2id vem do `crypto` do Node 26 (`crypto.argon2`), o CSRF é código próprio e o e-mail usa `fetch`; por isso `argon2` e `@fastify/csrf-protection` saíram da lista. A lista de senhas comuns é um **dado** versionado (fonte e licença serão anotadas na T001).
