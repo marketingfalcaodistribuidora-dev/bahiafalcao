@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. As rotas (login, convite, usuários) chegam nos blocos B e C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B em andamento (T006, sessões, pronta). As rotas (login, convite, usuários) chegam nos blocos B e C.
 
 ## Configuração de acesso (T001)
 
@@ -62,3 +62,17 @@ Migration `20261124200000_usuarios_e_sessoes` (com rollback documentado): `usuar
 - **Modelos de texto puro** (`modelos.ts`): convite, redefinição, confirmação da troca, aviso de senha alterada, de conta bloqueada e os dois avisos ao endereço antigo da troca. O nome da pessoa só vai no corpo (nunca no assunto), em uma linha e sem caracteres de controle ou de formatação. O token vai no fragmento do link (`#token=`), que não chega a servidor, log nem cabeçalho `Referer`. Nos avisos ao endereço antigo o e-mail novo aparece mascarado (`n***@exemplo.com`), para o dono do endereço antigo reconhecer a troca sem que o aviso entregue o endereço novo (D34).
 - **`FilaDeTarefas`:** e-mails e avisos saem **fora da requisição**. Duas faixas (avisos de segurança e "esqueci a senha") com vez alternada, para uma enxurrada de pedidos de senha nunca segurar um aviso de segurança. Cada faixa tem tamanho máximo; cheia, descarta e o descarte vai ao log amostrado (uma linha por intervalo, com a contagem). Uma tarefa que falha, ou um callback de log que falha, não derruba a fila nem o processo. `fechar` e `esvaziar(prazo)` servem ao desligamento.
 - **O que fica para a T009**, quando a fila é ligada ao servidor: as duas instâncias (tarefas de banco com concorrência 2 e envio com 5), os tamanhos 100 e 20, o `emailEnviado` no log e a gravação em `atividade` do aviso de segurança descartado.
+
+## Sessões (T006)
+
+`api/src/modules/auth/sessoes.ts` (regra) e `sessoes.repositorio.ts` (Prisma). Ainda sem rotas: o login (T009) e a autenticação (T008) usam estas funções.
+
+- **Token opaco de 256 bits** no cookie `__Host-sessao`; o banco guarda só o SHA-256. Cada login cria um token novo (nunca se reaproveita o que o cliente mandou, CA7.5). Revogar é apagar a linha: uma, "todas as outras" (Aparelhos) ou todas (troca de senha, desativação).
+- **Validade:** `expira_em = min(agora + janela, limite_em)`, com janela de 8 h sem uso (30 dias no "Manter conectado") e teto de 90 dias desde o login, que a renovação nunca ultrapassa. O banco também recusa `expira_em > limite_em`.
+- **Cookie:** `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` e sem `Domain` (o prefixo `__Host-` exige isso). Sem "Manter conectado" é cookie de sessão (some ao fechar o navegador); com ele, o `Max-Age` é o tempo que resta. Para apagar, os mesmos atributos com `Max-Age=0`.
+- **"Último uso":** gravado, junto com a renovação da validade, no máximo uma vez por minuto por sessão (`RegistroDeUsoDaSessao`, um mapa em memória com tamanho máximo, que aceita relógio que recua). Escrita que falha nunca derruba a requisição: `tocarSessao` não lança, avisa só o nome do erro e libera a próxima tentativa. Por isso a validade real pode ficar até 1 minuto menor que a ideal, nunca maior.
+- **Aparelhos:** navegador (Chrome, Edge, Firefox, Opera, Safari) e sistema (Windows, macOS, iOS, Android, Linux) vêm de uma **lista fechada**; o que não se reconhece vira "Outro" e o texto bruto do cabeçalho nunca é guardado. A lista mostra só as sessões vivas da própria pessoa, com navegador, sistema e último uso (sem hash, token nem IP).
+
+### Invariantes no banco (migration `20261124210000_invariantes_de_acesso`)
+
+Vieram do review-gate do bloco A; a migration anterior já estava aplicada e não se edita. Todas têm teste: `sessao.expira_em <= limite_em`, `token.expira_em > criado_em`, `usuario.tentativas_falhas >= 0` e um índice único parcial que permite **um só link de troca de e-mail pendente por pessoa** (dois pedidos ao mesmo tempo têm um só vencedor). O índice parcial não existe no schema do Prisma e, mesmo assim, o `prisma migrate diff` não acusa diferença.

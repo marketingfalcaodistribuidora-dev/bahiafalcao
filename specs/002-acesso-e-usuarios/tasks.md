@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 5 de 17
+- **Progresso:** 6 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -35,7 +35,7 @@ Regras:
 
 ## Bloco B: sessões e acesso
 
-- [ ] T006 Sessões:
+- [x] T006 Sessões (feita em 24/11/2026: 30 testes unitários e 19 de integração vistos vermelhos antes, passando; migration `20261124210000_invariantes_de_acesso`, sem drift em relação ao schema):
   - teste antes: criar (token de 256 bits, só o hash), expirar por inatividade (8 h), "manter conectado" (30 dias sem uso), teto de 90 dias e `expira_em = min(...)`, "último uso" no máximo 1 vez por minuto (com mapa em memória e `.catch`), revogar uma e todas as outras, listar só as próprias, leitura do navegador e do sistema de uma lista fechada, atributos e `Max-Age` do cookie;
   - `modules/auth/sessoes.ts` e `__Host-sessao`;
   - migration nova (a de T002 já foi aplicada e não se edita) com os `CHECK`s que o plano chama de invariantes e a T002 não pôs: `sessao.expira_em <= limite_em`, `token.expira_em > criado_em`, `usuario.tentativas_falhas >= 0` e índice único parcial de um só `trocar_email` pendente por pessoa (`WHERE usado_em IS NULL AND invalidado_em IS NULL`), cada um com teste antes (skill `prisma-migration`).

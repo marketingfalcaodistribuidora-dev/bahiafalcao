@@ -12,6 +12,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - Tokens de convite, redefinição e troca de e-mail: 256 bits, só o SHA-256 no banco, uso único atômico.
 - E-mail por `fetch` (Resend e Mailpit), modelos de texto puro e fila de tarefas em duas faixas.
 
+### Adicionado (bloco B: T006)
+
+- Sessões: token opaco de 256 bits no cookie `__Host-sessao`, validade de 8 h (30 dias no "Manter conectado") com teto de 90 dias, último uso a cada minuto, revogar uma, as outras ou todas, e a lista de aparelhos de uma lista fechada de navegador e sistema.
+- Migration `20261124210000_invariantes_de_acesso`: `expira_em <= limite_em`, `expira_em > criado_em` do token, tentativas não negativas e um só link de troca de e-mail pendente por pessoa.
+
 ### Corrigido (review-gate do bloco A)
 
 - A fila de tarefas não derruba mais o processo quando um callback de log lança.
