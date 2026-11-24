@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
-- **Plano:** [plan.md](./plan.md) (aguardando a aprovação do responsável)
-- **Progresso:** 0 de 17
+- **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
+- **Progresso:** 1 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -10,7 +10,7 @@ Regras:
 
 ## Bloco A: base das credenciais
 
-- [ ] T001 Dependências e configuração:
+- [x] T001 Dependências e configuração (feita em 24/11/2026: 38 testes vistos vermelhos antes, 74 passando; a fonte e a licença da lista de senhas comuns ficam para a T003, que gera a lista; o aviso do `UV_THREADPOOL_SIZE` no boot também):
   - teste antes: as variáveis novas do plano §4 (padrões, limites, `SEGREDO_DA_APLICACAO` de 32 bytes em base64 e o valor de exemplo recusado em produção, `ORIGENS_DA_ADMIN` obrigatória fora de teste e subconjunto de `CORS_ORIGENS`, `mailpit` recusado em produção, `RESEND_API_KEY` com `resend`, `SENHA_MINIMO`);
   - `src/config/env.ts` e `api/.env.example` (com `UV_THREADPOOL_SIZE=8`); `docs/dependencias.md`: sem pacote novo, e a fonte e a licença da lista de senhas comuns.
   - Critérios: RN13, RN16, RN21, RN22 (base de configuração).

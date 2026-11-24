@@ -1,7 +1,7 @@
 # Plano 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Spec:** [spec.md](./spec.md) (falta a aprovação do responsável)
-- **Status:** Aguardando aprovação (2ª rodada dos revisores de segurança e de performance: aprovado, sem Crítico nem Alto; Médios e Baixos incorporados)
+- **Status:** Aprovado em 24/11/2026 (2ª rodada dos revisores de segurança e de performance: aprovado, sem Crítico nem Alto; Médios e Baixos incorporados)
 
 ## 1. Abordagem
 

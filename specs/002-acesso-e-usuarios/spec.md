@@ -1,6 +1,6 @@
 # Spec 002: Acesso e usuários (Fase 1 da API do catálogo)
 
-- **Status:** Aguardando aprovação do responsável (os revisores de segurança e de performance aprovaram na 2ª rodada, sem Crítico nem Alto)
+- **Status:** Aprovada em 24/11/2026 (os revisores de segurança e de performance aprovaram na 2ª rodada, sem Crítico nem Alto)
 - **Criada em:** 2026-11-24 · **Revisada em:** 2026-11-24 (1ª rodada: segurança reprovou com 3 Altos e 13 Médios, performance com 1 Alto e 6 Médios; tudo incorporado abaixo)
 - **Fonte:** `docs/especificacao.md` (seções "Administração, login e usuários", "Modelo de dados e API" e "Requisitos não funcionais") e `PROMPT_BACKEND_FALCAO.md` (seções 6, 7.1 e 11, Fase 1)
 - **Depende de:** spec 000 (fundação), já concluída na branch `feat/api-fundacao`
@@ -218,4 +218,4 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - [x] Todo critério de aceite tem teste e tarefa; toda tarefa remete a um critério (plano §6 e `tasks.md`).
 - [x] Revisores de segurança e performance sem Crítico nem Alto (2ª rodada).
 - [x] Zero `[PRECISA ESCLARECER]`.
-- [ ] Aprovação do responsável.
+- [x] Aprovação do responsável (24/11/2026).

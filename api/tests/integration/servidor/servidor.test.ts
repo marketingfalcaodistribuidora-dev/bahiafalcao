@@ -20,6 +20,8 @@ const ambiente = (url: string) => ({
   DATABASE_URL: url,
   PORTA: "0",
   LOG_NIVEL: "warn",
+  SEGREDO_DA_APLICACAO: Buffer.alloc(32, 1).toString("base64"),
+  URL_DA_ADMIN: "https://bahiafalcao.com.br/admin",
 });
 
 describe("servidor (CA1.2 e CA1.3)", () => {

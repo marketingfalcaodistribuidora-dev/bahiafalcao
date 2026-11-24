@@ -16,6 +16,21 @@ export const configuracaoDeTeste = (ajustes: Partial<Configuracao> = {}): Config
   nivelDoLog: "info",
   endereco: "127.0.0.1",
   porta: 0,
+  acesso: {
+    segredo: Buffer.alloc(32, 1).toString("base64"),
+    origensDaAdmin: [],
+    urlDaAdmin: "http://localhost:3000/admin",
+    senhaMinimo: 8,
+    sessao: { inatividadeMin: 480, lembrarDias: 30, tetoDias: 90 },
+    conviteDias: 7,
+    linkSenhaMin: 60,
+    linkEmailMin: 60,
+    bloqueio: { tentativas: 5, janelaMin: 15, pausaMin: 15 },
+    limiteAcessoPorIp: 20,
+    limiteHashesPorSegundo: 10,
+    limiteEmailsPorHora: 20,
+  },
+  email: { provedor: "mailpit", remetente: "nao-responda@bahiafalcao.com.br", mailpitUrl: "http://127.0.0.1:8025" },
   ...ajustes,
 });
 
