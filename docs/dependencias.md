@@ -118,4 +118,7 @@ Mesma regra dos pacotes: versão com 7 dias ou mais, fixada por digest (lista mu
 
 ## Fases seguintes (a verificar quando a fase começar)
 
-`argon2` (Fase 1), `@fastify/csrf-protection` (Fase 1), `sharp`, `file-type` e `@fastify/multipart` (Fase 3), `@fastify/compress` e `autocannon` ou k6 (Fase 4), leitor de planilha (`exceljs` ou a distribuição oficial do SheetJS, Fase 5), Stryker (Fase 7).
+**Fase 1 (acesso e usuários): nenhum pacote novo** (decisão de 24/11/2026, spec 002). O Argon2id vem do `crypto` do Node 26 (`crypto.argon2`), o CSRF é código próprio e o e-mail usa `fetch`; por isso `argon2` e `@fastify/csrf-protection` saíram da lista. A lista de senhas comuns é um **dado** versionado (fonte e licença serão anotadas na T001).
+
+
+`sharp`, `file-type` e `@fastify/multipart` (Fase 3), `@fastify/compress` e `autocannon` ou k6 (Fase 4), leitor de planilha (`exceljs` ou a distribuição oficial do SheetJS, Fase 5), Stryker (Fase 7).
