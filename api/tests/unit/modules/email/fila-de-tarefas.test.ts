@@ -1,7 +1,8 @@
 // Fila de tarefas em memória (spec 002, T005; RN19; CA5.3, CA6.1, CA6.3): os e-mails e os avisos
 // saem FORA da requisição, por uma fila com duas faixas (avisos de segurança e "esqueci a senha"),
 // concorrência limitada, tamanho máximo por faixa, descarte amostrado no log e desligamento que
-// espera até um prazo. Nada de timers reais: as tarefas só terminam quando o teste manda.
+// espera até um prazo. As tarefas só terminam quando o teste manda; o único relógio real é o prazo
+// curto do `esvaziar` que estoura (20 ms), cujo resultado não depende da velocidade da máquina.
 import { describe, expect, it, vi } from "vitest";
 import { FilaDeTarefas } from "../../../../src/modules/email/fila-de-tarefas.js";
 
@@ -160,6 +161,67 @@ describe("FilaDeTarefas", () => {
     expect(aoFalhar).toHaveBeenCalledOnce();
     expect(depois.iniciou).toHaveBeenCalledOnce();
     depois.terminar();
+    await fila.esvaziar(1000);
+  });
+
+  it("uma tarefa que rejeita com algo que não é Error chega ao registro como Error", async () => {
+    const aoFalhar = vi.fn();
+    const fila = criarFila({ aoFalhar });
+    fila.agendar("avisos", () => Promise.reject(new Error("texto solto")));
+    // Uma tarefa que lança algo que não é Error (um texto), de um jeito que o lint não confunde com erro de código.
+    fila.agendar(
+      "avisos",
+      () =>
+        new Promise<void>((_resolver, rejeitar) => {
+          rejeitar.call(null, "texto solto");
+        }),
+    );
+
+    await fila.esvaziar(1000);
+
+    expect(aoFalhar).toHaveBeenCalledTimes(2);
+    expect(aoFalhar.mock.calls[1]?.[1]).toBeInstanceOf(Error);
+  });
+
+  it("um aoFalhar que lança não derruba a fila nem o processo", async () => {
+    const naoTratadas: unknown[] = [];
+    const aoRejeitar = (motivo: unknown) => naoTratadas.push(motivo);
+    process.on("unhandledRejection", aoRejeitar);
+    const fila = criarFila({
+      aoFalhar: () => {
+        throw new Error("o log falhou");
+      },
+    });
+    const depois = tarefaControlada();
+    fila.agendar("avisos", () => Promise.reject(new Error("provedor fora")));
+    fila.agendar("avisos", depois.tarefa);
+
+    await soltar();
+    await soltar();
+    process.off("unhandledRejection", aoRejeitar);
+
+    expect(naoTratadas).toEqual([]);
+    expect(depois.iniciou).toHaveBeenCalledOnce();
+    depois.terminar();
+    expect(await fila.esvaziar(1000)).toBe(true);
+  });
+
+  it("um aoDescartar que lança não quebra o agendar de quem estava só avisando", async () => {
+    const fila = criarFila({
+      maximoPorFaixa: { avisos: 1, esqueci: 1 },
+      aoDescartar: () => {
+        throw new Error("o log falhou");
+      },
+    });
+    const rodando = tarefaControlada();
+    fila.agendar("esqueci", rodando.tarefa);
+    await soltar();
+    fila.agendar("esqueci", () => Promise.resolve());
+
+    const aceita = fila.agendar("esqueci", () => Promise.resolve());
+
+    expect(aceita).toBe(false);
+    rodando.terminar();
     await fila.esvaziar(1000);
   });
 

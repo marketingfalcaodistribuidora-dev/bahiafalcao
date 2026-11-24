@@ -92,7 +92,12 @@ export class FilaDeTarefas {
     faixa.ultimoLog = agora;
     const quantas = faixa.descartadas;
     faixa.descartadas = 0;
-    this.opcoes.aoDescartar?.(nome, quantas);
+    // O log não pode quebrar quem só estava agendando um aviso (dentro de uma requisição).
+    try {
+      this.opcoes.aoDescartar?.(nome, quantas);
+    } catch {
+      // nada a fazer: o descarte já foi contado
+    }
   }
 
   /** Quem vai agora: a outra faixa, em relação à última servida, se ela tiver algo. */
@@ -110,7 +115,7 @@ export class FilaDeTarefas {
       if (!nome || !tarefa) return;
       this.ultimaServida = nome;
       this.ativas += 1;
-      void this.rodar(nome, tarefa);
+      void this.rodar(nome, tarefa).catch(() => undefined);
     }
   }
 
@@ -118,7 +123,11 @@ export class FilaDeTarefas {
     try {
       await tarefa();
     } catch (erro) {
-      this.opcoes.aoFalhar?.(nome, erro instanceof Error ? erro : new Error(String(erro)));
+      try {
+        this.opcoes.aoFalhar?.(nome, erro instanceof Error ? erro : new Error(String(erro)));
+      } catch {
+        // um log com defeito não derruba a fila nem o processo
+      }
     } finally {
       this.ativas -= 1;
       this.bombear();
