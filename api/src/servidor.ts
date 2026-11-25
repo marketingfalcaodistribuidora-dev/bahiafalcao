@@ -2,11 +2,29 @@
 // API e abre a porta. Separado do server.ts (a porta de entrada do processo) para ser testado.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { montarApp } from "./app.js";
+import { cpus } from "node:os";
 import { criarAutenticacao } from "./modules/auth/autenticacao.js";
+import { concorrenciaDeHash, FilaDeHash } from "./modules/auth/fila-de-hash.js";
+import { criarHashFalso } from "./modules/auth/senha.js";
+import { criarEmailDoMailpit } from "./modules/email/mailpit.js";
+import { criarEmailDoResend } from "./modules/email/resend.js";
 import { avisosDoAmbiente } from "./config/avisos.js";
-import { lerConfiguracao } from "./config/env.js";
+import { lerConfiguracao, type Configuracao } from "./config/env.js";
+import type { EmailSender } from "./modules/email/email.js";
 import { criarBanco, verificadorDoBanco, type Banco } from "./shared/banco.js";
 import { relogioDoSistema } from "./shared/relogio.js";
+
+/** O adaptador de e-mail da configuração: Resend em produção, Mailpit no ambiente local. */
+function criarEmail({ email }: Configuracao): EmailSender {
+  if (email.provedor === "resend" && email.resendApiKey) {
+    return criarEmailDoResend({ chave: email.resendApiKey, remetente: email.remetente });
+  }
+  return criarEmailDoMailpit({
+    url: email.mailpitUrl,
+    remetente: email.remetente,
+    ...(email.mailpitAuth && { auth: email.mailpitAuth }),
+  });
+}
 
 export interface Servidor {
   app: FastifyInstance;
@@ -35,13 +53,26 @@ export async function iniciarServidor(
       destino.log?.error(dados, "erro numa conexão ociosa do banco");
     },
   });
+  const relogio = relogioDoSistema;
   const app = await montarApp({
     configuracao,
+    relogio,
     verificarBanco: verificadorDoBanco(banco),
+    acesso: {
+      banco: banco.administracao,
+      email: criarEmail(configuracao),
+      filaDeHash: new FilaDeHash({
+        concorrencia: concorrenciaDeHash(cpus().length),
+        hashesPorSegundo: configuracao.acesso.limiteHashesPorSegundo,
+        relogio,
+      }),
+      // Criado na subida, então já nasce com os parâmetros atuais.
+      hashFalso: await criarHashFalso(),
+    },
     autenticar: criarAutenticacao({
       cliente: banco.administracao,
       configuracao: configuracao.acesso.sessao,
-      relogio: relogioDoSistema,
+      relogio,
       aoFalhar: (falha) => {
         destino.log?.warn(falha, "não foi possível renovar a sessão");
       },

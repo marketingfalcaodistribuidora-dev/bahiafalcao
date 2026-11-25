@@ -7,6 +7,8 @@ import type { DestinationStream } from "pino";
 import { z } from "zod";
 import type { Configuracao } from "./config/env.js";
 import type { Autenticar } from "./modules/auth/autenticacao.js";
+import { registrarRotasDeAuth } from "./modules/auth/rotas.js";
+import { montarServicosDeAcesso, PRAZO_DO_DESLIGAMENTO_MS, type PecasDeAcesso } from "./modules/auth/servicos.js";
 import { criarProntidao } from "./modules/saude/prontidao.js";
 import { registrarRotasDeSaude } from "./modules/saude/rotas.js";
 import { registrarAcesso } from "./plugins/acesso.js";
@@ -32,6 +34,11 @@ export interface DependenciasDaApp {
    * falha fechado, e toda rota que não é pública responde 401.
    */
   autenticar?: Autenticar;
+  /**
+   * Liga as rotas e os serviços de acesso (login, logout...). Sem isso a API sobe só com as rotas de
+   * saúde, o que serve aos testes que não precisam do banco.
+   */
+  acesso?: PecasDeAcesso;
   /** O que fechar quando a API desliga (ex.: as conexões com o banco). */
   aoFechar?: () => Promise<void>;
 }
@@ -46,6 +53,7 @@ export async function montarApp({
   verificarBanco,
   relogio = relogioDoSistema,
   autenticar = () => Promise.resolve(null),
+  acesso,
   aoFechar,
 }: DependenciasDaApp): Promise<FastifyInstance> {
   const app = Fastify({
@@ -86,6 +94,16 @@ export async function montarApp({
   registrarErros(app);
 
   registrarRotasDeSaude(app, criarProntidao({ verificarBanco, relogio }));
+  if (acesso) {
+    const servicos = montarServicosDeAcesso({ logger: app.log, configuracao, relogio, pecas: acesso });
+    app.decorate("filasDeTarefas", servicos.filas);
+    registrarRotasDeAuth(app, { login: servicos.login, banco: acesso.banco, configuracao: configuracao.acesso });
+    // Antes de fechar o banco: os avisos e registros pendentes têm um prazo para sair.
+    app.addHook("onClose", async () => {
+      servicos.filas.fechar();
+      await servicos.filas.esvaziar(PRAZO_DO_DESLIGAMENTO_MS);
+    });
+  }
   // Desligamento gracioso (CA1.4): a partir do pedido de desligar, as respostas saem com
   // "Connection: close", para o cliente fechar a conexão em vez de mantê-la aberta (keep-alive)
   // e segurar o desligamento. O Fastify espera as requisições em andamento terminarem e só

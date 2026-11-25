@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B em andamento (T006 a T008 prontas: sessões, CSRF e autenticação). As rotas (login, convite, usuários) chegam nos blocos B e C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B quase pronto (T006 a T009: sessões, CSRF, autenticação, login e logout), falta o review-gate. As rotas (login, convite, usuários) chegam nos blocos B e C.
 
 ## Configuração de acesso (T001)
 
@@ -106,3 +106,26 @@ Quem não tem acesso não gasta a leitura do corpo, e as respostas 401 e 403 sae
 - **A rota enxerga** `pedido.autenticacao`, com `sessao` (id, validade) e `usuario` (**só** id, nome, e-mail e papel; nunca o hash da senha).
 - **Falha fechado:** sem um autenticador configurado, nenhuma sessão vale. Banco fora do ar na hora de autenticar responde 503 `indisponivel`, sem detalhe interno (CA6.4).
 - **IP:** `X-Forwarded-For` de quem não é proxy confiável é ignorado; vale o endereço da conexão (CA7.11).
+
+## Login, logout, bloqueio, atividade e log de segurança (T009)
+
+`api/src/modules/auth/` (`login.ts`, `bloqueio.ts`, `avisos.ts`, `rotas.ts`, `servicos.ts`), `modules/atividades/` e `modules/seguranca/`. Rotas: `POST /api/admin/login` e `POST /api/admin/logout`, só JSON, corpo de até 10 KB, entrada `.strict()` e saída por schema.
+
+**A ordem do login (RN12):** 1) bloqueio, 2) senha, 3) situação.
+
+- **A tentativa é reservada antes do hash**, por um único `UPDATE` atômico (para e-mail que não existe, `INSERT ... ON CONFLICT`). Por isso oito senhas erradas ao mesmo tempo ganham no máximo cinco palpites e nenhuma contagem se perde. Da sexta em diante a resposta é **423** `conta_bloqueada`, **sem calcular hash**, até com a senha certa; a pausa é de 15 minutos e erros fora da janela de 15 minutos não se somam.
+- **O bloqueio também vale para e-mail que não existe** (tabela `tentativa_desconhecida`, chave = HMAC do e-mail com uma subchave própria; o e-mail nunca é guardado). A resposta 423 é idêntica para quem existe e para quem não existe.
+- **Hash falso em todo caminho sem hash válido** (e-mail inexistente, convite pendente), pela mesma fila de hash: o tempo e o trabalho são os do caso real. A resposta é a mesma para e-mail que não existe, convite pendente e conta desativada com senha errada: 401 `credenciais_invalidas`. "Conta desativada" (403) só aparece **depois** de a senha estar certa.
+- **Fila de hash cheia (503) não conta como senha errada:** a tentativa reservada volta. Nenhuma conexão do banco fica aberta durante o hash.
+- **Sucesso:** um `UPDATE` que zera a contagem e **só casa com a pessoa ativa** (se uma desativação está em andamento, ele espera e reavalia: nenhuma sessão nasce para conta desativada, nem ressuscita ao reativar). Apaga a sessão do cookie antigo, cria sessão com token novo (nunca se reaproveita o que o cliente mandou), grava o último acesso e a atividade `login`. Dois logins ao mesmo tempo criam duas sessões.
+- **Resposta:** `{ usuario, csrfToken }` (usuário só com `id`, `nome`, `email`, `papel`, `situacao`, `ultimoAcesso`, `criadoEm`) e o cookie `__Host-sessao`.
+- **Logout:** apaga só a sessão do cookie e limpa o cookie; sair é sempre possível (204 também sem sessão ou com cookie qualquer). Só confere a `Origin`.
+- **Limite por IP** (`LIMITE_ACESSO_POR_IP`, 20 por 15 minutos) no login, antes de qualquer hash: 429.
+
+**Depois da resposta, pela fila de tarefas:** o registro `login_falha`, o registro `conta_bloqueada` (uma linha por bloqueio, não por tentativa) e o aviso por e-mail "sua conta foi bloqueada" (uma vez por bloqueio). Falha de e-mail nunca vira erro de quem fez a ação. Se a fila está cheia ou fechada, o aviso é descartado e o rastro fica em `atividade` (`aviso_descartado`) e no log de segurança.
+
+**`atividade` (RN25):** quem, quando, o quê e o IP; o `resumo` é um JSON curto e estruturado, sem nome, e-mail, senha, token nem link. Falha de login de e-mail desconhecido **não** vai para `atividade`, só para o log de segurança.
+
+**Log de segurança (RN27):** um logger filho com `canal: "seguranca"`, só com uma lista permitida de campos (evento, IP, id da requisição, id da pessoa e `ident`, um HMAC do e-mail). O mascarador de log passou a esconder também `link`, `email`, `csrf`, `hash`, `segredo`, `apikey` e `auth`. Os erros `40P01` (deadlock) e `55P03` (`lock_timeout`) do PostgreSQL viram 503.
+
+**Filas de segundo plano** (`servicos.ts`): uma para tarefas que usam o banco (concorrência 2, porque o pool de administração tem 5 conexões) e outra para envio de e-mail (concorrência 5); cada uma com duas faixas (avisos e convites, até 100; "esqueci a senha", até 20). No desligamento a API para de aceitar tarefas e espera até 5 s as pendentes, antes de fechar o banco.

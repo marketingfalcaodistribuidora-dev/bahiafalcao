@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 8 de 17
+- **Progresso:** 9 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -48,7 +48,7 @@ Regras:
   - teste antes: sem cookie (`nao_autenticado`), sessão vencida ou apagada (`sessao_expirada`), papel insuficiente (403), papel novo na próxima requisição, usuário desativado cai na hora, sessão de pessoa desativada não autentica mesmo existindo a linha, banco fora (503), ordem 401 → 403 papel → 403 origem e token → 400 corpo, `X-Forwarded-For` não confiável ignorado, a matriz da Fase 0 continua verde;
   - `plugins/acesso.ts` troca a recusa 401 pela conferência real; uma consulta só junta sessão e usuário (verificada pelo evento de consulta do Prisma).
   - Critérios: CA3.1, CA3.2, CA3.3, CA3.4, CA3.5, CA3.12, CA4.8, CA6.4, CA7.11.
-- [ ] T009 Login, logout, bloqueio, atividade e log de segurança:
+- [x] T009 Login, logout, bloqueio, atividade e log de segurança (feita em 24/11/2026: 12 testes unitários da fatia de log e erros, 11 do log de segurança e da atividade, 26 de login e 22 de rotas vistos vermelhos antes; suíte inteira: 724 passando, cobertura 98,1%; o aviso de conta desativada com senha certa e a falha de e-mail do aviso de segurança só vão para o log de segurança):
   - teste antes: credenciais certas e erradas (resposta igual para e-mail inexistente, convidado, excluído, desativado com senha errada e bloqueado, com hash falso em todos), `conta_desativada` só com a senha correta, bloqueio de 5 erros em 15 min por 15 min (401 nas cinco primeiras, 423 da sexta em diante sem calcular hash e igual para inexistente; a tentativa é reservada antes do hash, então no máximo cinco senhas são avaliadas mesmo em paralelo e nenhuma contagem se perde; uma linha de `atividade` por bloqueio), aviso de bloqueio uma vez e depois da resposta, login zera a contagem, dois logins simultâneos, login ao mesmo tempo da desativação (repetido várias vezes e seguido de reativar: nenhuma sessão sobra), sessão nova e apagar a do cookie antigo, `atividade` de sucesso, falha de conta que existe e bloqueio sem dado pessoal, falha de e-mail desconhecido só no log de segurança, o mascarador cobre `link`, `email` e `csrf`;
   - **vindos da T005 e do review-gate A:** a fila de tarefas ligada ao servidor em duas instâncias (banco com concorrência exatamente 2, porque o pool de administração tem 5 conexões; envio com 5), tamanhos 100 e 20, `emailEnviado` no log, e a gravação em `atividade` (`aviso_descartado`) a partir do retorno `false` de `agendar` (o `aoDescartar` é amostrado e não serve para isso), inclusive com a fila fechada no desligamento; `aoFalhar` e `aoDescartar` registram só nome, código e status do erro, nunca a mensagem; o mascarador de log passa a cobrir `link`, `email`, `csrf`, `hash`, `segredo`, `apikey` e `auth` **antes** de qualquer rota logar; o corpo do login com `senha` de no máximo 128 caracteres no Zod, antes da fila de hash; o 503 da fila de hash não conta como tentativa de senha errada; hash falso também para conta sem hash válido, com teste de que o tempo é o mesmo para e-mail inexistente, convidado e excluído; erros `40P01` e `55P03` do banco viram 503 `indisponivel`;
   - `modules/auth/` (login, logout, bloqueio), `modules/atividades/`, `modules/seguranca/` e `plugins/logs.ts`.
