@@ -98,11 +98,16 @@ export async function montarApp({
     const servicos = montarServicosDeAcesso({ logger: app.log, configuracao, relogio, pecas: acesso });
     app.decorate("filasDeTarefas", servicos.filas);
     registrarRotasDeAuth(app, { login: servicos.login, banco: acesso.banco, configuracao: configuracao.acesso });
-    // Antes de fechar o banco: os avisos e registros pendentes têm um prazo para sair.
+    // UM hook só: o Fastify roda os `onClose` na ordem INVERSA da do registro, então dois hooks
+    // fechariam o banco antes de esvaziar as filas. Aqui a ordem é: parar de aceitar, esperar os avisos e
+    // registros pendentes (com prazo) e só então fechar o banco.
     app.addHook("onClose", async () => {
       servicos.filas.fechar();
       await servicos.filas.esvaziar(PRAZO_DO_DESLIGAMENTO_MS);
+      await aoFechar?.();
     });
+  } else if (aoFechar) {
+    app.addHook("onClose", aoFechar);
   }
   // Desligamento gracioso (CA1.4): a partir do pedido de desligar, as respostas saem com
   // "Connection: close", para o cliente fechar a conexão em vez de mantê-la aberta (keep-alive)
@@ -117,6 +122,5 @@ export async function montarApp({
     if (desligando) void resposta.header("connection", "close");
     pronto(null, corpo);
   });
-  if (aoFechar) app.addHook("onClose", aoFechar);
   return app;
 }

@@ -4,7 +4,6 @@
 // a senha, o link, o token, o cookie nem o CSRF. O identificador é um HMAC com uma subchave própria
 // (`derivarSubchaves(...).email`): não se desfaz e não deixa testar um dicionário de e-mails.
 import { createHmac } from "node:crypto";
-import type { FastifyBaseLogger } from "fastify";
 
 /** Eventos que pedem atenção saem em `warn`; o resto em `info`. */
 const EVENTOS_DE_ALERTA = new Set([
@@ -13,8 +12,19 @@ const EVENTOS_DE_ALERTA = new Set([
   "csrf_invalido",
   "email_falhou",
   "aviso_descartado",
+  "atividade_descartada",
+  "atividade_falhou",
+  "fila_cheia",
   "tentativas_desconhecidas_acima_do_limite",
 ]);
+
+/** O mínimo que o log de segurança pede de um logger (o do Fastify e o do pino servem). */
+export interface LoggerMinimo {
+  child(bindings: Record<string, unknown>): {
+    info(dados: Record<string, unknown>, mensagem: string): void;
+    warn(dados: Record<string, unknown>, mensagem: string): void;
+  };
+}
 
 export interface CamposDeSeguranca {
   ip?: string | undefined;
@@ -22,6 +32,10 @@ export interface CamposDeSeguranca {
   usuarioId?: string | undefined;
   /** Identificador derivado do e-mail (`identificadorDoEmail`), nunca o e-mail. */
   ident?: string | undefined;
+  /** Faixa da fila de tarefas (só nos eventos da fila). */
+  faixa?: string | undefined;
+  /** Quantas tarefas foram descartadas desde o último registro (só nos eventos da fila). */
+  quantidade?: number | undefined;
 }
 
 export interface LogDeSeguranca {
@@ -33,7 +47,7 @@ export function identificadorDoEmail(chaveDoEmail: Buffer, emailNormalizado: str
   return createHmac("sha256", chaveDoEmail).update(emailNormalizado).digest("hex").slice(0, 32);
 }
 
-export function criarLogDeSeguranca(logger: Pick<FastifyBaseLogger, "child">): LogDeSeguranca {
+export function criarLogDeSeguranca(logger: LoggerMinimo): LogDeSeguranca {
   const filho = logger.child({ canal: "seguranca" });
   return {
     registrar(evento, campos = {}) {
@@ -43,6 +57,8 @@ export function criarLogDeSeguranca(logger: Pick<FastifyBaseLogger, "child">): L
         ...(typeof campos.requisicaoId === "string" && { requisicaoId: campos.requisicaoId }),
         ...(typeof campos.usuarioId === "string" && { usuarioId: campos.usuarioId }),
         ...(typeof campos.ident === "string" && { ident: campos.ident }),
+        ...(typeof campos.faixa === "string" && { faixa: campos.faixa }),
+        ...(typeof campos.quantidade === "number" && { quantidade: campos.quantidade }),
       };
       const dados = { evento, ...permitidos };
       if (EVENTOS_DE_ALERTA.has(evento)) filho.warn(dados, evento);

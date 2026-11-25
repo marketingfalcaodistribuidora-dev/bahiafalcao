@@ -77,7 +77,8 @@ function montar(ajustes: { filaDeHash?: FilaDeHash; email?: EmailSender } = {}) 
   const avisos = criarAvisos({
     banco: prisma(),
     email: ajustes.email ?? email,
-    fila: filaDeTarefas,
+    filaDeEnvio: filaDeTarefas,
+    filaDoBanco: filaDeTarefas,
     ligacoes: ligacoesDaAdmin(configuracao.urlDaAdmin),
     configuracao,
     relogio,

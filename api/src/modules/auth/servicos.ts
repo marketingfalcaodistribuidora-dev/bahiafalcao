@@ -1,7 +1,6 @@
 // Monta os serviços de acesso a partir das peças injetadas (spec 002, T009; plano §1): as duas filas de
 // tarefas (banco com concorrência 2, porque o pool de administração tem 5 conexões; envio de e-mail com 5),
 // o log de segurança, os avisos e o login. É aqui que o desligamento sabe o que esperar.
-import type { FastifyBaseLogger } from "fastify";
 import type { Configuracao } from "../../config/env.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { derivarSubchaves } from "../../plugins/csrf.js";
@@ -9,7 +8,7 @@ import type { Relogio } from "../../shared/relogio.js";
 import type { EmailSender } from "../email/email.js";
 import { FilaDeTarefas } from "../email/fila-de-tarefas.js";
 import { ligacoesDaAdmin } from "../email/modelos.js";
-import { criarLogDeSeguranca } from "../seguranca/seguranca.js";
+import { criarLogDeSeguranca, type LoggerMinimo } from "../seguranca/seguranca.js";
 import { criarAvisos } from "./avisos.js";
 import type { FilaDeHash } from "./fila-de-hash.js";
 import { criarServicoDeLogin, type ServicoDeLogin } from "./login.js";
@@ -49,7 +48,7 @@ export function montarServicosDeAcesso({
   relogio,
   pecas,
 }: {
-  logger: FastifyBaseLogger;
+  logger: LoggerMinimo;
   configuracao: Configuracao;
   relogio: Relogio;
   pecas: PecasDeAcesso;
@@ -62,8 +61,8 @@ export function montarServicosDeAcesso({
   const aoFalhar = () => {
     seguranca.registrar("email_falhou");
   };
-  const aoDescartar = (faixa: string, quantas: number) => {
-    logger.warn({ canal: "seguranca", evento: "fila_cheia", faixa, descartadas: quantas }, "fila_cheia");
+  const aoDescartar = (faixa: string, quantidade: number) => {
+    seguranca.registrar("fila_cheia", { faixa, quantidade });
   };
   const maximoPorFaixa = { avisos: 100, esqueci: 20 };
   const filas: Pick<FilasDeTarefas, "banco" | "envio"> = {
@@ -74,7 +73,8 @@ export function montarServicosDeAcesso({
   const avisos = criarAvisos({
     banco: pecas.banco,
     email: pecas.email,
-    fila: filas.envio,
+    filaDeEnvio: filas.envio,
+    filaDoBanco: filas.banco,
     ligacoes: ligacoesDaAdmin(configuracao.acesso.urlDaAdmin),
     configuracao: configuracao.acesso,
     relogio,

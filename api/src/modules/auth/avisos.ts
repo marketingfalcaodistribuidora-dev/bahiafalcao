@@ -1,8 +1,9 @@
 // Avisos por e-mail (spec 002, T009; RN19, RN24; CA7.10): saem SEMPRE depois da resposta, pela fila de
 // tarefas (faixa "avisos"), e uma falha de envio nunca vira erro de quem fez a ação. Fila cheia (ou
 // fechada no desligamento): o aviso é descartado, e então fica o rastro em `atividade`
-// (`aviso_descartado`) e no log de segurança, que é o que dá para saber depois (D33). Nada aqui guarda
-// ou loga o endereço de e-mail, o link ou o texto da mensagem.
+// (`aviso_descartado`) e no log de segurança, que é o que dá para saber depois (D33). O rastro é gravado
+// pela fila do BANCO (nunca direto no pool, que tem só 5 conexões); se ela também recusa, sobra só o log
+// de segurança (`atividade_descartada`). Nada aqui guarda ou loga o endereço de e-mail, o link ou o texto.
 import type { ConfiguracaoDeAcesso } from "../../config/env.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { Relogio } from "../../shared/relogio.js";
@@ -20,7 +21,8 @@ export interface Avisos {
 export function criarAvisos({
   banco,
   email,
-  fila,
+  filaDeEnvio,
+  filaDoBanco,
   ligacoes,
   configuracao,
   relogio,
@@ -28,7 +30,10 @@ export function criarAvisos({
 }: {
   banco: PrismaClient;
   email: EmailSender;
-  fila: FilaDeTarefas;
+  /** Onde o e-mail é enviado (concorrência 5). */
+  filaDeEnvio: FilaDeTarefas;
+  /** Onde o rastro em `atividade` é gravado (concorrência 2). */
+  filaDoBanco: FilaDeTarefas;
   ligacoes: ReturnType<typeof ligacoesDaAdmin>;
   configuracao: ConfiguracaoDeAcesso;
   relogio: Relogio;
@@ -40,7 +45,7 @@ export function criarAvisos({
     destino: { usuarioId: string; ip: string | undefined; requisicaoId: string | undefined },
     montar: () => { para: string; assunto: string; texto: string },
   ): void {
-    const aceito = fila.agendar("avisos", async () => {
+    const aceito = filaDeEnvio.agendar("avisos", async () => {
       try {
         await email.enviar(montar());
         seguranca.registrar("email_enviado", { usuarioId: destino.usuarioId, requisicaoId: destino.requisicaoId });
@@ -50,15 +55,18 @@ export function criarAvisos({
     });
     if (aceito) return;
     seguranca.registrar("aviso_descartado", { usuarioId: destino.usuarioId, requisicaoId: destino.requisicaoId });
-    registrarAtividade(banco, {
-      usuarioId: destino.usuarioId,
-      acao: "aviso_descartado",
-      resumo: { aviso: tipo },
-      ip: destino.ip,
-      agora: new Date(relogio.agora()),
-    }).catch(() => {
-      seguranca.registrar("atividade_falhou", { usuarioId: destino.usuarioId });
-    });
+    const gravado = filaDoBanco.agendar("avisos", () =>
+      registrarAtividade(banco, {
+        usuarioId: destino.usuarioId,
+        acao: "aviso_descartado",
+        resumo: { aviso: tipo },
+        ip: destino.ip,
+        agora: new Date(relogio.agora()),
+      }).catch(() => {
+        seguranca.registrar("atividade_falhou", { usuarioId: destino.usuarioId });
+      }),
+    );
+    if (!gravado) seguranca.registrar("atividade_descartada", { usuarioId: destino.usuarioId });
   }
 
   return {
