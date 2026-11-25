@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); as rotas de convite, redefinição, usuários e minha conta chegam no bloco C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); usuários e minha conta chegam no resto do bloco C.
 
 ## Configuração de acesso (T001)
 
@@ -167,3 +167,23 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 - **T014:** a matriz já tem login e logout com os cinco papéis; falta completar as 20 rotas e o teste "papel certo, sem CSRF" para elas.
 - **T015 (bloqueante antes de qualquer merge):** a tabela `tentativa_desconhecida` só é limpa na limpeza periódica; o teto de 200 mil linhas e o alerta `tentativas_desconhecidas_acima_do_limite` também são dela.
 - **T016:** o 503 com 50 logins simultâneos, medido com 1, 2 e todas as CPUs (a meta é menos de 100 ms), com `concorrenciaDeHash` calculada para essas CPUs; a contagem de linhas de `tentativa_desconhecida` depois de uma rajada de 503 (deve ser zero novas); o `EXPLAIN` da autenticação com carga concorrente; e o p95 de uma rota pública enquanto o login satura os hashes, com `UV_THREADPOOL_SIZE` 4 contra 8.
+
+## Aceitar convite, "esqueci a senha" e redefinir senha (T010)
+
+`api/src/modules/auth/credenciais.ts` (serviço) e as rotas em `rotas.ts`: `POST /api/admin/aceitar-convite`, `POST /api/admin/esqueci-senha` e `POST /api/admin/redefinir-senha`. Todas públicas de escrita (só `Origin`), só JSON, corpo de até 10 KB, entrada estrita e limite por IP (`LIMITE_ACESSO_POR_IP`, por /64 no IPv6). O link de 256 bits já é o identificador, então aceitar e redefinir não contam tentativas por pessoa.
+
+**Aceitar e redefinir, na ordem que protege o link e o servidor (CA5.9):**
+
+1. O formato do link e uma consulta **barata** dizem se ele vale. Link inexistente, vencido, já usado, de outro tipo, de pessoa desativada ou excluída, ou fora do formato: sempre `400 link_invalido`, **a mesma resposta**, sem calcular hash (CA2.5, CA2.9).
+2. As regras da senha são conferidas **antes** de gastar o link: senha fraca é `400 validacao` no campo `senha` e o link continua valendo (CA2.1). O Zod já recusa token de mais de 64 caracteres e senha de mais de 128, antes de qualquer trabalho caro.
+3. A vaga na fila de hash é reservada e o hash é calculado **fora de qualquer transação**. Fila cheia: 503 e o link não é gasto.
+4. Uma transação curta **trava a pessoa** (`FOR NO KEY UPDATE`, na ordem de travas do plano), consome o link de forma atômica e grava a senha, a situação, as sessões e a atividade. Se a pessoa foi desativada no meio do caminho, o link já não vale e **nenhuma sessão nasce**; reativar não a ressuscita (CA4.11). Duas abas ao mesmo tempo: só uma tem sucesso (CA4.2).
+
+**O que cada uma faz no sucesso:**
+
+- **Aceitar convite:** a pessoa fica ativa com a senha nova, a sessão do cookie antigo (se havia) é apagada, nasce uma sessão nova e ela já entra (`convite_aceito` em `atividade`). "Manter conectado" vale como no login.
+- **Redefinir senha:** além disso, **todas as sessões são encerradas**, os outros links de redefinição morrem (CA1.6b), a contagem de erros e o bloqueio são zerados (a redefinição funciona com a conta bloqueada, CA1.11b) e o aviso "sua senha foi alterada" sai **depois** da resposta, pela fila (`senha_redefinida` em `atividade`). Falha de e-mail não muda a resposta.
+
+**"Esqueci a senha"** responde **202 sempre**, com o mesmo corpo para e-mail que existe e que não existe, **antes de qualquer consulta ao banco ou envio** (CA7.2): a rota só agenda o trabalho na fila (faixa `esqueci`, no máximo 20 esperando) e volta. O trabalho: acha a pessoa (só conta ativa; conta bloqueada também, porque redefinir é o caminho de volta), e, **sob a trava da pessoa**, conta os pedidos da última hora e emite o link. No máximo **3 pedidos por hora** por e-mail (CA5.2); dez pedidos ao mesmo tempo geram um único link vivo e no máximo 3 e-mails. O e-mail sai por outra fila (envio); se o serviço de e-mail estiver fora, a resposta é a mesma e só o log de segurança registra `email_falhou`, sem o endereço (CA6.2). Convite pendente, desativada ou inexistente: nada é enviado e nada diferente é respondido.
+
+**Log de segurança:** `link_invalido`, `convite_aceito`, `senha_redefinida`, `esqueci_limite_por_hora`, `esqueci_descartado` e `esqueci_falhou`, só com IP, requisição, pessoa e o identificador (HMAC) do e-mail. Nunca o e-mail, o link nem o token.

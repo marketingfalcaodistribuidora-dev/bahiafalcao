@@ -103,7 +103,11 @@ export async function montarApp({
   if (acesso) {
     const servicos = montarServicosDeAcesso({ logger: app.log, configuracao, relogio, pecas: acesso });
     app.decorate("filasDeTarefas", servicos.filas);
-    registrarRotasDeAuth(app, { login: servicos.login, configuracao: configuracao.acesso });
+    registrarRotasDeAuth(app, {
+      login: servicos.login,
+      credenciais: servicos.credenciais,
+      configuracao: configuracao.acesso,
+    });
     // UM hook só: o Fastify roda os `onClose` na ordem INVERSA da do registro, então dois hooks
     // fechariam o banco antes de esvaziar as filas. Aqui a ordem é: parar de aceitar, esperar os avisos e
     // registros pendentes (com prazo) e só então fechar o banco.

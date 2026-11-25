@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 9 de 17 (bloco B aprovado)
+- **Progresso:** 10 de 17 (bloco B aprovado)
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -58,7 +58,7 @@ Regras:
 
 ## Bloco C: contas
 
-- [ ] T010 Aceitar convite, esqueci e redefinir senha (também: o token de entrada com formato base64url e no máximo 64 caracteres no Zod, antes de calcular o hash; a senha nova com `.max(128)`; consumir o link só depois de travar a linha da pessoa, na ordem de travas do plano; provar o CA6.2):
+- [x] T010 Aceitar convite, esqueci e redefinir senha (feita em 24/11/2026: 31 testes do serviço e 13 das rotas vistos vermelhos antes, passando; matriz de autorização com as três rotas; o CA4.3, reenviar o convite enquanto a pessoa aceita o link antigo, é provado na T011, que é quem reenvia; também: o token de entrada com formato base64url e no máximo 64 caracteres no Zod, antes de calcular o hash; a senha nova com `.max(128)`; consumir o link só depois de travar a linha da pessoa, na ordem de travas do plano; provar o CA6.2):
   - teste antes: convite aceito entra direto; link usado, vencido, de outro tipo, inexistente ou de pessoa desativada ou excluída dá a mesma resposta e não calcula hash; senha fraca não consome o link; duas abas ao mesmo tempo; "esqueci" responde 202 antes de tocar no banco e no e-mail, igual para e-mail que existe ou não, e respeita 3 por hora; redefinir com a conta bloqueada funciona e desbloqueia; redefinir encerra as outras sessões, invalida os outros links, entra direto e avisa depois da resposta; e-mail fora do ar não muda a resposta; aceitar e redefinir ao mesmo tempo da desativação, 20 vezes, sem erro 500 nem sessão sobrando; 10 pedidos simultâneos de "esqueci" geram no máximo 3 e-mails; `atividade` de `convite_aceito` e `senha_redefinida`;
   - `modules/auth/` (rotas e services).
   - Critérios: CA1.2, CA1.6, CA1.6b, CA1.11b, CA2.5, CA2.9, CA4.2, CA4.3, CA5.2, CA5.5, CA5.9, CA6.2, CA6.3, CA7.2, CA7.10.

@@ -117,6 +117,20 @@ export class ErroTipoNaoSuportado extends ErroDeDominio {
   }
 }
 
+/**
+ * Link de e-mail (convite, redefinição ou troca de e-mail) inexistente, vencido, já usado, de outro tipo ou de
+ * pessoa no estado errado: a MESMA resposta para todos esses casos (CA2.5, CA2.9), sem dizer qual: 400.
+ */
+export class ErroLinkInvalido extends ErroDeDominio {
+  override readonly name = "ErroLinkInvalido";
+  readonly codigo = "link_invalido";
+  readonly status = 400;
+
+  constructor() {
+    super("Este link não é válido ou já foi usado. Peça um novo.");
+  }
+}
+
 /** E-mail ou senha errados (a mesma resposta para e-mail que não existe, convite pendente, etc.): 401. */
 export class ErroCredenciaisInvalidas extends ErroDeDominio {
   override readonly name = "ErroCredenciaisInvalidas";

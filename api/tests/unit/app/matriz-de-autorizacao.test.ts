@@ -60,6 +60,23 @@ const MATRIZ: EntradaComEsperado[] = [
     cabecalhos: { origin: ORIGEM },
     corpo: {},
   },
+  // Aceitar convite, esqueci a senha e redefinir (T010): públicas de escrita; com a Origin certa e o corpo
+  // vazio, a validação responde 400 a todos os papéis.
+  {
+    metodo: "POST",
+    url: "/api/admin/aceitar-convite",
+    esperado: TODOS(400),
+    cabecalhos: { origin: ORIGEM },
+    corpo: {},
+  },
+  {
+    metodo: "POST",
+    url: "/api/admin/redefinir-senha",
+    esperado: TODOS(400),
+    cabecalhos: { origin: ORIGEM },
+    corpo: {},
+  },
+  { metodo: "POST", url: "/api/admin/esqueci-senha", esperado: TODOS(400), cabecalhos: { origin: ORIGEM }, corpo: {} },
   // Logout (T009): pública (só Origin); sair é sempre possível.
   { metodo: "POST", url: "/api/admin/logout", esperado: TODOS(204), cabecalhos: { origin: ORIGEM } },
 ];

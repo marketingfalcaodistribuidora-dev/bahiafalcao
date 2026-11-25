@@ -10,10 +10,12 @@ import type { Relogio } from "../../shared/relogio.js";
 import { registrarAtividade } from "../atividades/atividades.js";
 import type { EmailSender } from "../email/email.js";
 import type { FilaDeTarefas } from "../email/fila-de-tarefas.js";
-import { emailDeContaBloqueada, type ligacoesDaAdmin } from "../email/modelos.js";
+import { emailDeContaBloqueada, emailDeSenhaAlterada, type ligacoesDaAdmin } from "../email/modelos.js";
 import type { LogDeSeguranca } from "../seguranca/seguranca.js";
 
 export interface Avisos {
+  /** "Sua senha foi alterada" (redefinição por link ou troca em Minha conta), depois da resposta. */
+  senhaAlterada(quem: { usuarioId: string; nome: string; email: string; ip?: string; requisicaoId?: string }): void;
   /** "Sua conta foi bloqueada", uma vez por bloqueio, para quem tem conta. */
   contaBloqueada(quem: { usuarioId: string; nome: string; email: string; ip?: string; requisicaoId?: string }): void;
 }
@@ -70,6 +72,12 @@ export function criarAvisos({
   }
 
   return {
+    senhaAlterada({ usuarioId, nome, email: para, ip, requisicaoId }) {
+      agendarAviso("senha_alterada", { usuarioId, ip, requisicaoId }, () => ({
+        para,
+        ...emailDeSenhaAlterada({ nome, linkEsqueci: ligacoes.esqueciSenha() }),
+      }));
+    },
     contaBloqueada({ usuarioId, nome, email: para, ip, requisicaoId }) {
       agendarAviso("conta_bloqueada", { usuarioId, ip, requisicaoId }, () => ({
         para,

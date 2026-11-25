@@ -23,6 +23,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 
 - Login e logout (`POST /api/admin/login` e `/logout`): bloqueio com a tentativa reservada antes do hash (também para e-mail que não existe), hash falso, sessão nova, cookie `__Host-sessao`, registro em `atividade` e log de segurança separado; o mascarador de log cobre link, e-mail, CSRF, hash e segredo (T009).
 
+### Adicionado (bloco C: T010)
+
+- Aceitar convite, "esqueci a senha" e redefinir senha (`POST /api/admin/aceitar-convite`, `/esqueci-senha` e `/redefinir-senha`): link validado por consulta barata antes de qualquer hash, senha fraca não gasta o link, consumo atômico sob a trava da pessoa, redefinir encerra as outras sessões e os outros links e avisa depois da resposta, "esqueci" responde 202 antes de qualquer trabalho e limita a 3 pedidos por hora por e-mail.
+
 ### Corrigido (review-gate do bloco B)
 
 - O desligamento espera as filas de segundo plano antes de fechar o banco (eram dois hooks na ordem inversa).

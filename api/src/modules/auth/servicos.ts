@@ -10,6 +10,7 @@ import { FilaDeTarefas } from "../email/fila-de-tarefas.js";
 import { ligacoesDaAdmin } from "../email/modelos.js";
 import { criarLogDeSeguranca, type LoggerMinimo } from "../seguranca/seguranca.js";
 import { criarAvisos } from "./avisos.js";
+import { criarServicoDeCredenciais, type ServicoDeCredenciais } from "./credenciais.js";
 import type { FilaDeHash } from "./fila-de-hash.js";
 import { criarServicoDeLogin, type ServicoDeLogin } from "./login.js";
 
@@ -52,7 +53,7 @@ export function montarServicosDeAcesso({
   configuracao: Configuracao;
   relogio: Relogio;
   pecas: PecasDeAcesso;
-}): { login: ServicoDeLogin; filas: FilasDeTarefas } {
+}): { login: ServicoDeLogin; credenciais: ServicoDeCredenciais; filas: FilasDeTarefas } {
   const seguranca = criarLogDeSeguranca(logger);
   const subchaves = derivarSubchaves(configuracao.acesso.segredo);
   const agora = () => relogio.agora();
@@ -106,8 +107,24 @@ export function montarServicosDeAcesso({
     filaDeTarefas: filas.banco,
   });
 
+  const credenciais = criarServicoDeCredenciais({
+    banco: pecas.banco,
+    relogio,
+    configuracao: configuracao.acesso,
+    filaDeHash: pecas.filaDeHash,
+    chaveCsrf: subchaves.csrf,
+    chaveDoEmail: subchaves.email,
+    seguranca,
+    avisos,
+    email: pecas.email,
+    ligacoes: ligacoesDaAdmin(configuracao.acesso.urlDaAdmin),
+    filaDeEnvio: filas.envio,
+    filaDoBanco: filas.banco,
+  });
+
   return {
     login,
+    credenciais,
     filas: {
       ...filas,
       fechar: () => {
