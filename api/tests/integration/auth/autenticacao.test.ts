@@ -121,6 +121,43 @@ describe("sessão válida (CA3.1)", () => {
   });
 });
 
+describe("cookie do 'Manter conectado' acompanha a renovação (CA1.4)", () => {
+  it("renovou: reemite o cookie com os 30 dias que valem a partir de agora; dentro do minuto, não mexe", async () => {
+    const { token } = await pessoaComSessao({}, true);
+    agora += 10 * MINUTO;
+
+    const primeira = await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe(token) });
+    const segunda = await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe(token) });
+
+    expect(String(primeira.headers["set-cookie"])).toContain(`__Host-sessao=${token}`);
+    expect(String(primeira.headers["set-cookie"])).toContain("Max-Age=2592000");
+    expect(segunda.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("perto do teto de 90 dias o Max-Age é o que resta até o teto, e não mais 30 dias", async () => {
+    const { token, sessao } = await pessoaComSessao({}, true);
+    // Uma sessão antiga, em uso: faltam 10 dias para o teto de 90 e ela ainda está válida.
+    await prisma().sessao.update({
+      where: { id: sessao.id },
+      data: { limiteEm: new Date(agora + 10 * 24 * 60 * MINUTO), expiraEm: new Date(agora + 24 * 60 * MINUTO) },
+    });
+    agora += 10 * MINUTO;
+
+    const resposta = await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe(token) });
+
+    expect(String(resposta.headers["set-cookie"])).toContain(`Max-Age=${String((10 * 24 * 60 - 10) * 60)}`);
+  });
+
+  it("sessão comum (sem 'Manter conectado') nunca reemite o cookie", async () => {
+    const { token } = await pessoaComSessao();
+    agora += 10 * MINUTO;
+
+    const resposta = await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe(token) });
+
+    expect(resposta.headers["set-cookie"]).toBeUndefined();
+  });
+});
+
 describe("sessão que não vale: 401 sessao_expirada (CA3.4)", () => {
   it("vencida por inatividade (8 horas sem uso)", async () => {
     const { token } = await pessoaComSessao();

@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Configuracao } from "../../../src/config/env.js";
+import { chaveDoIp } from "../../../src/plugins/seguranca.js";
 import { appDeTeste, ROTA_PUBLICA_DE_TESTE } from "./apoio-app.js";
 
 let app: FastifyInstance | undefined;
@@ -183,5 +184,52 @@ describe("IP do cliente (CA4.5)", () => {
     });
 
     expect(resposta.json()).toEqual({ ip: "198.51.100.7" });
+  });
+});
+
+describe("chaveDoIp: o limite por IP não se contorna com um bloco IPv6 inteiro (review B)", () => {
+  it("IPv4 fica como está", () => {
+    expect(chaveDoIp("203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("IPv6 vira o prefixo /64: o mesmo bloco, a mesma chave", () => {
+    const a = chaveDoIp("2001:db8:abcd:12::1");
+    const b = chaveDoIp("2001:db8:abcd:12:ffff:ffff:ffff:ffff");
+
+    expect(a).toBe(b);
+    expect(a).toBe("2001:db8:abcd:12::/64");
+  });
+
+  it("blocos /64 diferentes têm chaves diferentes", () => {
+    expect(chaveDoIp("2001:db8:abcd:12::1")).not.toBe(chaveDoIp("2001:db8:abcd:13::1"));
+  });
+
+  it("a forma comprimida e a expandida do mesmo endereço dão a mesma chave", () => {
+    expect(chaveDoIp("2001:db8::1")).toBe(chaveDoIp("2001:0db8:0000:0000:0000:0000:0000:0001"));
+  });
+
+  it("IPv4 mapeado em IPv6 vale como o próprio IPv4", () => {
+    expect(chaveDoIp("::ffff:203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("o que não é endereço volta como veio (nunca lança)", () => {
+    expect(chaveDoIp("não-é-ip")).toBe("não-é-ip");
+  });
+
+  it("na API: seis endereços do mesmo /64 dividem o MESMO limite", async () => {
+    app = await appComRotaDeIp({ limiteGeralPorMinuto: 10 });
+    const status: number[] = [];
+
+    for (let i = 0; i < 12; i++) {
+      const resposta = await app.inject({
+        method: "GET",
+        url: "/teste/ip",
+        remoteAddress: `2001:db8:abcd:12::${(i + 1).toString(16)}`,
+      });
+      status.push(resposta.statusCode);
+    }
+
+    expect(status.filter((codigo) => codigo === 200)).toHaveLength(10);
+    expect(status.slice(10)).toEqual([429, 429]);
   });
 });

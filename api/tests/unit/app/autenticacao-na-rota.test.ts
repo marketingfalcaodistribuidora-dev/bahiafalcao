@@ -10,6 +10,7 @@ import { derivarSubchaves, gerarTokenCsrf } from "../../../src/plugins/csrf.js";
 import { appDeTeste, configuracaoDeTeste } from "./apoio-app.js";
 
 let app: FastifyInstance | undefined;
+let log: () => string = () => "";
 afterEach(() => app?.close());
 
 const ORIGEM = "https://admin.exemplo.com.br";
@@ -40,6 +41,7 @@ async function montar() {
   const autenticar = vi.fn((token: string) => Promise.resolve(SESSOES[token] ?? null));
   const montada = await appDeTeste({ acesso: ACESSO }, { autenticar });
   app = montada.app;
+  log = montada.log;
   const aberta = { config: { acesso: "publico" as const }, schema: { response: RESPOSTA } };
   const logado = { config: { acesso: "logado" as const }, schema: { response: RESPOSTA } };
   const editor = { config: { acesso: "editor" as const }, schema: { response: RESPOSTA } };
@@ -56,7 +58,7 @@ async function montar() {
   app.post("/t/admin", comCorpo, () => ({ ok: true }));
   app.get("/t/quem", logado, (pedido) => ({ ok: pedido.autenticacao?.usuario.id === "usuario-s-admin" }));
   app.get("/t/ip", aberta, (pedido) => ({ ok: pedido.ip === "127.0.0.1" }));
-  return { app, autenticar };
+  return { app, autenticar, log: () => log() };
 }
 
 describe("sem sessão (CA3.1, CA3.4)", () => {
@@ -312,5 +314,106 @@ describe("IP de quem não é proxy confiável (CA7.11)", () => {
     });
 
     expect(resposta.json()).toEqual({ ok: true });
+  });
+});
+
+describe("o que fica no log de segurança (RN27, review B)", () => {
+  it("CSRF recusado: evento csrf_invalido, com o IP, e sem a Origin nem o token", async () => {
+    const { app, log } = await montar();
+
+    await app.inject({ method: "POST", url: "/t/publica", headers: { origin: "https://evil.example" } });
+
+    const linha =
+      log()
+        .split("\n")
+        .find((l) => l.includes("csrf_invalido")) ?? "";
+    expect(JSON.parse(linha)).toMatchObject({ canal: "seguranca", evento: "csrf_invalido", ip: "127.0.0.1" });
+    expect(log()).not.toContain("evil.example");
+  });
+
+  it("token CSRF errado numa rota autenticada: csrf_invalido, com a pessoa", async () => {
+    const { app, log } = await montar();
+
+    await app.inject({
+      method: "POST",
+      url: "/t/admin",
+      headers: { ...cookieDe("token-admin"), origin: ORIGEM },
+      payload: { nome: "x" },
+    });
+
+    const linha =
+      log()
+        .split("\n")
+        .find((l) => l.includes("csrf_invalido")) ?? "";
+    expect(JSON.parse(linha)).toMatchObject({ evento: "csrf_invalido", usuarioId: "usuario-s-admin" });
+  });
+
+  it("papel que não alcança a rota: acesso_negado, com a pessoa", async () => {
+    const { app, log } = await montar();
+
+    await app.inject({ method: "GET", url: "/t/admin", headers: cookieDe("token-editor") });
+
+    const linha =
+      log()
+        .split("\n")
+        .find((l) => l.includes("acesso_negado")) ?? "";
+    expect(JSON.parse(linha)).toMatchObject({
+      canal: "seguranca",
+      evento: "acesso_negado",
+      usuarioId: "usuario-s-editor",
+    });
+  });
+
+  it("requisição boa não deixa evento de alerta", async () => {
+    const { app, log } = await montar();
+
+    await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe("token-admin") });
+
+    expect(log()).not.toMatch(/csrf_invalido|acesso_negado/);
+  });
+});
+
+describe("cookie do 'Manter conectado' acompanha a renovação (CA1.4, review B)", () => {
+  const renovada = (lembrar: boolean, renovacao: boolean): Autenticacao => ({
+    ...sessaoDe("s-lembra", "admin"),
+    sessao: {
+      ...sessaoDe("s-lembra", "admin").sessao,
+      lembrar,
+      expiraEm: new Date(Date.now() + 30 * 24 * 3600 * 1000),
+    },
+    ...(renovacao && { renovacao: { expiraEm: new Date(Date.now() + 30 * 24 * 3600 * 1000), agora: new Date() } }),
+  });
+
+  it("sessão lembrada que acabou de ser renovada: reemite o cookie com o Max-Age que resta", async () => {
+    const { app, autenticar } = await montar();
+    autenticar.mockResolvedValueOnce(renovada(true, true));
+
+    const resposta = await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe("token-admin") });
+
+    const cookie = String(resposta.headers["set-cookie"]);
+    expect(cookie).toMatch(/__Host-sessao=token-admin/);
+    expect(cookie).toMatch(/Max-Age=259\d{4}/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    expect(cookie).toMatch(/Path=\//i);
+  });
+
+  it("sessão lembrada sem renovação agora (dentro do minuto): não mexe no cookie", async () => {
+    const { app, autenticar } = await montar();
+    autenticar.mockResolvedValueOnce(renovada(true, false));
+
+    const resposta = await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe("token-admin") });
+
+    expect(resposta.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("sessão comum (cookie de sessão, sem 'Manter conectado'): nunca reemite", async () => {
+    const { app, autenticar } = await montar();
+    autenticar.mockResolvedValueOnce(renovada(false, true));
+
+    const resposta = await app.inject({ method: "GET", url: "/t/logado", headers: cookieDe("token-admin") });
+
+    expect(resposta.headers["set-cookie"]).toBeUndefined();
   });
 });

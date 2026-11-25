@@ -5,6 +5,7 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ConfiguracaoDeAcesso } from "../../config/env.js";
+import { chaveDoIp } from "../../plugins/seguranca.js";
 import { LIMITE_DA_SENHA } from "./senha.js";
 import type { ServicoDeLogin, UsuarioLogado } from "./login.js";
 import { NOME_DO_COOKIE, opcoesDoCookie, opcoesParaApagarOCookie } from "./sessoes.js";
@@ -44,7 +45,11 @@ export function registrarRotasDeAuth(
   { login, configuracao }: { login: ServicoDeLogin; configuracao: Pick<ConfiguracaoDeAcesso, "limiteAcessoPorIp"> },
 ): void {
   const rotas = app.withTypeProvider<ZodTypeProvider>();
-  const limiteDeAcesso = { max: configuracao.limiteAcessoPorIp, timeWindow: QUINZE_MINUTOS };
+  const limiteDeAcesso = {
+    max: configuracao.limiteAcessoPorIp,
+    timeWindow: QUINZE_MINUTOS,
+    keyGenerator: (pedido: { ip: string }) => chaveDoIp(pedido.ip),
+  };
 
   rotas.post(
     "/api/admin/login",

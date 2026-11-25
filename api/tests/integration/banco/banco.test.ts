@@ -97,6 +97,14 @@ describe("dois pools com limites próprios (plano §4)", () => {
     expect(administracao?.statement_timeout).toBe("5s");
   });
 
+  it("o pool de administração não espera trava de linha para sempre: lock_timeout de 3 s (vira 503)", async () => {
+    const [publico] = await banco.publico.$queryRaw<{ lock_timeout: string }[]>`SHOW lock_timeout`;
+    const [administracao] = await banco.administracao.$queryRaw<{ lock_timeout: string }[]>`SHOW lock_timeout`;
+
+    expect(administracao?.lock_timeout).toBe("3s");
+    expect(publico?.lock_timeout).toBe("0");
+  });
+
   it("os dois encerram a sessão parada no meio de uma transação há 10 s", async () => {
     const [publico] = await banco.publico.$queryRaw<Linha[]>`SHOW idle_in_transaction_session_timeout`;
     const [administracao] = await banco.administracao.$queryRaw<Linha[]>`SHOW idle_in_transaction_session_timeout`;

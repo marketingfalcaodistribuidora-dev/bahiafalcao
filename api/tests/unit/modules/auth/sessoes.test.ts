@@ -243,3 +243,28 @@ describe("tocarSessao: falha de escrita não derruba nada e é tentada de novo",
     expect(update).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("tocarSessao: avisa de forma síncrona quando vai renovar (o cookie do 'Manter conectado' acompanha)", () => {
+  const sessao = { id: "s1", lembrar: true, limiteEm: depois(90 * DIA) };
+
+  it("chama aoRenovar com a nova validade assim que decide escrever, antes de a escrita terminar", () => {
+    const update = vi.fn(() => new Promise(() => undefined));
+    const cliente = { sessao: { updateMany: update } } as never;
+    const aoRenovar = vi.fn();
+
+    void tocarSessao(cliente, new RegistroDeUsoDaSessao(), { sessao, agora: AGORA, configuracao, aoRenovar });
+
+    expect(aoRenovar).toHaveBeenCalledExactlyOnceWith(depois(30 * DIA));
+  });
+
+  it("dentro do minuto não renova, então não chama aoRenovar", async () => {
+    const cliente = { sessao: { updateMany: vi.fn(() => Promise.resolve({})) } } as never;
+    const registro = new RegistroDeUsoDaSessao();
+    const aoRenovar = vi.fn();
+
+    await tocarSessao(cliente, registro, { sessao, agora: AGORA, configuracao, aoRenovar });
+    await tocarSessao(cliente, registro, { sessao, agora: depois(30_000), configuracao, aoRenovar });
+
+    expect(aoRenovar).toHaveBeenCalledOnce();
+  });
+});

@@ -10,6 +10,7 @@ import type { Autenticar } from "./modules/auth/autenticacao.js";
 import { registrarRotasDeAuth } from "./modules/auth/rotas.js";
 import { montarServicosDeAcesso, PRAZO_DO_DESLIGAMENTO_MS, type PecasDeAcesso } from "./modules/auth/servicos.js";
 import { criarProntidao } from "./modules/saude/prontidao.js";
+import { criarLogDeSeguranca } from "./modules/seguranca/seguranca.js";
 import { registrarRotasDeSaude } from "./modules/saude/rotas.js";
 import { registrarAcesso } from "./plugins/acesso.js";
 import { derivarSubchaves } from "./plugins/csrf.js";
@@ -87,6 +88,7 @@ export async function montarApp({
     autenticar,
     origensDaAdmin: configuracao.acesso.origensDaAdmin,
     chaveCsrf: derivarSubchaves(configuracao.acesso.segredo).csrf,
+    seguranca: criarLogDeSeguranca(app.log),
   });
   // O cookie de sessão é opaco (não assinado): lê-se o valor e o banco decide se vale.
   await app.register(cookie);

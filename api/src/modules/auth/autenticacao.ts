@@ -15,6 +15,11 @@ export interface Autenticacao {
   sessao: { id: string; lembrar: boolean; expiraEm: Date; limiteEm: Date };
   /** Só o que as rotas precisam: nunca o hash da senha nem campo interno (RN26). */
   usuario: { id: string; nome: string; email: string; papel: "admin" | "editor" };
+  /**
+   * Só quando esta requisição renovou a sessão (no máximo uma vez por minuto): a nova validade e o instante
+   * em que foi calculada. O plugin `acesso` reemite o cookie do "Manter conectado" com o Max-Age que resta.
+   */
+  renovacao?: { expiraEm: Date; agora: Date };
 }
 
 /** O que o plugin `acesso` chama: o valor do cookie entra, a pessoa (ou null) sai. */
@@ -42,11 +47,15 @@ export function criarAutenticacao({
     if (!achada?.usuario.nome || !achada.usuario.email) return null;
 
     // Sem esperar: tocarSessao nunca rejeita e só escreve uma vez por minuto por sessão.
+    let renovacao: Autenticacao["renovacao"];
     void tocarSessao(cliente, registro, {
       sessao: { id: achada.id, lembrar: achada.lembrar, limiteEm: achada.limiteEm },
       agora,
       configuracao,
       ...(aoFalhar && { aoFalhar }),
+      aoRenovar: (expiraEm) => {
+        renovacao = { expiraEm, agora };
+      },
     });
 
     return {
@@ -57,6 +66,7 @@ export function criarAutenticacao({
         email: achada.usuario.email,
         papel: achada.usuario.papel,
       },
+      ...(renovacao && { renovacao }),
     };
   };
 }

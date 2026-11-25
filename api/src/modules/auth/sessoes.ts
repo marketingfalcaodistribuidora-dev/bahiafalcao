@@ -195,11 +195,14 @@ export async function tocarSessao(
     agora,
     configuracao,
     aoFalhar,
+    aoRenovar,
   }: {
     sessao: { id: string; lembrar: boolean; limiteEm: Date };
     agora: Date;
     configuracao: ConfiguracaoDeSessao;
     aoFalhar?: (falha: { nome: string }) => void;
+    /** Chamado na hora (antes da escrita terminar) com a nova validade, quando decide renovar. */
+    aoRenovar?: (expiraEm: Date) => void;
   },
 ): Promise<void> {
   if (!registro.deveGravar(sessao.id, agora)) return;
@@ -209,6 +212,7 @@ export async function tocarSessao(
     configuracao,
     limiteEm: sessao.limiteEm,
   });
+  aoRenovar?.(expiraEm);
   try {
     await atualizarUso(cliente, { id: sessao.id, ultimoUso: agora, expiraEm });
   } catch (erro) {

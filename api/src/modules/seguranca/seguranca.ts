@@ -10,6 +10,7 @@ const EVENTOS_DE_ALERTA = new Set([
   "conta_bloqueada",
   "login_bloqueado",
   "csrf_invalido",
+  "acesso_negado",
   "email_falhou",
   "aviso_descartado",
   "atividade_descartada",

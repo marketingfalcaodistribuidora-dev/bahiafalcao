@@ -36,14 +36,16 @@ export interface Banco {
   fechar(): Promise<void>;
 }
 
-function criarPool(url: string, maximo: number, limiteDaConsulta: string): pg.Pool {
+function criarPool(url: string, maximo: number, limiteDaConsulta: string, esperaPorTrava?: string): pg.Pool {
   return new pg.Pool({
     connectionString: url,
     max: maximo,
     connectionTimeoutMillis: ESPERA_POR_CONEXAO_MS,
     idleTimeoutMillis: CONEXAO_OCIOSA_MS,
     // Fuso UTC explícito: as datas não dependem da configuração do servidor.
-    options: `-c statement_timeout=${limiteDaConsulta} -c idle_in_transaction_session_timeout=10s -c TimeZone=UTC`,
+    // `lock_timeout` (só na administração): quem espera uma trava de linha (login, desativação) desiste em
+    // vez de segurar uma das poucas conexões; o erro 55P03 vira 503.
+    options: `-c statement_timeout=${limiteDaConsulta} -c idle_in_transaction_session_timeout=10s -c TimeZone=UTC${esperaPorTrava ? ` -c lock_timeout=${esperaPorTrava}` : ""}`,
   });
 }
 
@@ -64,7 +66,7 @@ export function criarBanco(opcoes: OpcoesDoBanco): Banco {
   const registrar = opcoes.registrarConsultas ?? false;
   const pools = {
     publico: criarPool(opcoes.url, conexoes.publico, "2s"),
-    administracao: criarPool(opcoes.url, conexoes.administracao, "5s"),
+    administracao: criarPool(opcoes.url, conexoes.administracao, "5s", "3s"),
   };
   for (const [nome, pool] of Object.entries(pools) as [NomeDoPool, pg.Pool][]) {
     pool.on("error", (erro) => opcoes.aoErroNoPool?.({ pool: nome, tipo: erro.name }));

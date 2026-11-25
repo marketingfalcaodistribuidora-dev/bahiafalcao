@@ -10,9 +10,11 @@
 //   A ORDEM é a da spec (CA3.12): 401 (sessão) → 403 (papel) → 403 (origem e token) → 400 (corpo).
 //   Tudo roda no preParsing, antes de ler o corpo; a validação do corpo (400) vem depois.
 // - A lista das rotas registradas alimenta a matriz de autorização dos testes.
-import type { FastifyInstance, FastifyRequest, HTTPMethods } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from "fastify";
 import type { Autenticacao, Autenticar } from "../modules/auth/autenticacao.js";
-import { ErroNaoAutenticado, ErroSemPermissao, ErroSessaoExpirada } from "../shared/erros.js";
+import { NOME_DO_COOKIE, opcoesDoCookie } from "../modules/auth/sessoes.js";
+import type { LogDeSeguranca } from "../modules/seguranca/seguranca.js";
+import { ErroCsrfInvalido, ErroNaoAutenticado, ErroSemPermissao, ErroSessaoExpirada } from "../shared/erros.js";
 import { conferirCsrfDaSessao, conferirOrigem, ehMetodoDeEscrita } from "./csrf.js";
 
 export type Acesso = "publico" | "logado" | "editor" | "admin";
@@ -39,6 +41,8 @@ export interface OpcoesDoAcesso {
   origensDaAdmin: readonly string[];
   /** Subchave do segredo para o token anti-CSRF. */
   chaveCsrf: Buffer;
+  /** Onde ficam os alertas (CSRF recusado, acesso negado). Sem ele, nada é registrado. */
+  seguranca?: LogDeSeguranca;
 }
 
 export interface EntradaDaMatriz {
@@ -64,7 +68,11 @@ function papelAlcanca(papel: "admin" | "editor", rota: Exclude<Acesso, "publico"
 }
 
 /** As conferências de uma requisição, na ordem da spec (CA3.12). Lança o erro da primeira que falhar. */
-async function conferir(pedido: FastifyRequest, { autenticar, origensDaAdmin, chaveCsrf }: OpcoesDoAcesso) {
+async function conferir(
+  pedido: FastifyRequest,
+  resposta: FastifyReply,
+  { autenticar, origensDaAdmin, chaveCsrf }: OpcoesDoAcesso,
+) {
   const acesso = pedido.routeOptions.config.acesso;
   if (!acesso) return; // rota que não existe (404): não há o que conferir
   if (acesso === "publico") {
@@ -79,6 +87,15 @@ async function conferir(pedido: FastifyRequest, { autenticar, origensDaAdmin, ch
   const autenticacao = await autenticar(cookie);
   if (!autenticacao) throw new ErroSessaoExpirada();
   pedido.autenticacao = autenticacao;
+  // "Manter conectado": a validade foi renovada agora, então o cookie acompanha (senão o navegador o
+  // descartaria 30 dias depois do login, mesmo para quem usa todo dia). Sessão comum é cookie de sessão.
+  if (autenticacao.renovacao && autenticacao.sessao.lembrar) {
+    void resposta.setCookie(
+      NOME_DO_COOKIE,
+      cookie,
+      opcoesDoCookie({ lembrar: true, expiraEm: autenticacao.renovacao.expiraEm, agora: autenticacao.renovacao.agora }),
+    );
+  }
 
   if (!papelAlcanca(autenticacao.usuario.papel, acesso)) throw new ErroSemPermissao();
   if (ehMetodoDeEscrita(pedido.method)) {
@@ -119,12 +136,27 @@ export function registrarAcesso(app: FastifyInstance, opcoes: OpcoesDoAcesso): v
   // As conferências rodam no preParsing: DEPOIS de todos os onRequest (cabeçalhos de segurança,
   // CORS e limite de requisições, que assim valem também para o 401 e o 403) e ANTES de ler o corpo
   // (quem não tem acesso não gasta a leitura). No onRequest, elas cortavam esses plugins (review-gate).
-  app.addHook("preParsing", (pedido, _resposta, carga, pronto) => {
-    conferir(pedido, opcoes).then(
+  app.addHook("preParsing", (pedido, resposta, carga, pronto) => {
+    conferir(pedido, resposta, opcoes).then(
       () => {
         pronto(null, carga);
       },
       (erro: unknown) => {
+        // Só os alertas que merecem rastro: origem ou token CSRF recusados e papel que não alcança a rota.
+        // Nunca a Origin, o token nem o cookie.
+        const evento =
+          erro instanceof ErroCsrfInvalido
+            ? "csrf_invalido"
+            : erro instanceof ErroSemPermissao
+              ? "acesso_negado"
+              : null;
+        if (evento) {
+          opcoes.seguranca?.registrar(evento, {
+            ip: pedido.ip,
+            requisicaoId: pedido.id,
+            usuarioId: pedido.autenticacao?.usuario.id,
+          });
+        }
         pronto(erro instanceof Error ? erro : new Error("falha ao conferir o acesso"));
       },
     );
