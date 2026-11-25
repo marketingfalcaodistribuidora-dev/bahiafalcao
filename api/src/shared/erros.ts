@@ -39,6 +39,28 @@ export class ErroNaoAutenticado extends ErroDeDominio {
   }
 }
 
+/** Havia um cookie de sessão, mas ele não vale mais (vencida, apagada ou de pessoa que não está ativa): 401. */
+export class ErroSessaoExpirada extends ErroDeDominio {
+  override readonly name = "ErroSessaoExpirada";
+  readonly codigo = "sessao_expirada";
+  readonly status = 401;
+
+  constructor() {
+    super("Você foi desconectado. Entre na sua conta de novo.");
+  }
+}
+
+/** Logado, mas o papel não alcança a rota: 403 (CA3.2). */
+export class ErroSemPermissao extends ErroDeDominio {
+  override readonly name = "ErroSemPermissao";
+  readonly codigo = "sem_permissao";
+  readonly status = 403;
+
+  constructor() {
+    super("Você não tem permissão para fazer isso.");
+  }
+}
+
 /** Escrita vinda de uma origem não permitida, ou sem o token anti-CSRF da sessão: 403 (RN21, CA3.6). */
 export class ErroCsrfInvalido extends ErroDeDominio {
   override readonly name = "ErroCsrfInvalido";

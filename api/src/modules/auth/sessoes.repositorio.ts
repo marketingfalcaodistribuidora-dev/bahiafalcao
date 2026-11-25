@@ -67,3 +67,53 @@ export function listarVivas(
     select: { id: true, navegador: true, sistema: true, ultimoUso: true },
   });
 }
+
+export interface SessaoComPessoa {
+  id: string;
+  lembrar: boolean;
+  expiraEm: Date;
+  limiteEm: Date;
+  usuario: { id: string; nome: string | null; email: string | null; papel: "admin" | "editor" };
+}
+
+/**
+ * A consulta de TODA requisição autenticada: UMA só, que junta a sessão e a pessoa por um JOIN (o
+ * Prisma faria duas idas ao banco com `findFirst` e relação; o teste de integração confere que sai
+ * um SELECT). Só devolve se a sessão não venceu e a pessoa está ativa; senão, null. Por isso desativar
+ * ou excluir alguém derruba a sessão dela na próxima requisição, mesmo com a linha existindo.
+ * Usa o índice único de `sessao(token_hash)` e a chave primária de `usuario` (plano §3).
+ */
+export async function buscarValidaComPessoa(
+  cliente: PrismaClient,
+  { tokenHash, agora }: { tokenHash: string; agora: Date },
+): Promise<SessaoComPessoa | null> {
+  const linhas = await cliente.$queryRaw<
+    {
+      id: string;
+      lembrar: boolean;
+      expiraEm: Date;
+      limiteEm: Date;
+      usuarioId: string;
+      nome: string | null;
+      email: string | null;
+      papel: "admin" | "editor";
+    }[]
+  >`
+    SELECT s.id, s.lembrar, s.expira_em AS "expiraEm", s.limite_em AS "limiteEm",
+           u.id AS "usuarioId", u.nome, u.email, u.papel
+    FROM sessao s
+    JOIN usuario u ON u.id = s.usuario_id
+    WHERE s.token_hash = ${tokenHash}
+      AND s.expira_em > ${agora}::timestamptz
+      AND u.situacao = 'ativo'::situacao
+    LIMIT 1`;
+  const linha = linhas[0];
+  if (!linha) return null;
+  return {
+    id: linha.id,
+    lembrar: linha.lembrar,
+    expiraEm: linha.expiraEm,
+    limiteEm: linha.limiteEm,
+    usuario: { id: linha.usuarioId, nome: linha.nome, email: linha.email, papel: linha.papel },
+  };
+}

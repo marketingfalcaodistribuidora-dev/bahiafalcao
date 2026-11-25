@@ -7,12 +7,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { Prisma } from "../../../src/generated/prisma/client.js";
 import { ErroDeConflito, ErroIndisponivel } from "../../../src/shared/erros.js";
-import { appDeTeste, ROTA_PUBLICA_DE_TESTE } from "./apoio-app.js";
+import { appDeTeste, configuracaoDeTeste, ROTA_PUBLICA_DE_TESTE } from "./apoio-app.js";
+
+// Escrita pública confere a Origin (RN21): estes testes escrevem, então mandam a origem permitida.
+const ORIGEM = "https://admin.exemplo.com.br";
+const COM_ORIGEM = { origin: ORIGEM };
 
 let app: FastifyInstance;
 
 beforeEach(async () => {
-  app = (await appDeTeste()).app;
+  app = (await appDeTeste({ acesso: { ...configuracaoDeTeste().acesso, origensDaAdmin: [ORIGEM] } })).app;
   const rotas = app.withTypeProvider<ZodTypeProvider>();
   rotas.post(
     "/teste/cadastro",
@@ -47,7 +51,12 @@ beforeEach(async () => {
 afterEach(() => app.close());
 
 const postJson = (payload: unknown) =>
-  app.inject({ method: "POST", url: "/teste/cadastro", payload: payload as Record<string, unknown> });
+  app.inject({
+    method: "POST",
+    url: "/teste/cadastro",
+    headers: COM_ORIGEM,
+    payload: payload as Record<string, unknown>,
+  });
 
 describe("formato único de erro", () => {
   it("rota que não existe: 404 nao_encontrado (CA2.1)", async () => {
@@ -78,7 +87,7 @@ describe("formato único de erro", () => {
     const resposta = await app.inject({
       method: "POST",
       url: "/teste/cadastro",
-      headers: { "content-type": "application/json" },
+      headers: { ...COM_ORIGEM, "content-type": "application/json" },
       payload: '{"email":"ana@exemplo.com","idade":30,"__proto__":{"administrador":true}}',
     });
 
@@ -90,7 +99,7 @@ describe("formato único de erro", () => {
     const resposta = await app.inject({
       method: "POST",
       url: "/teste/cadastro",
-      headers: { "content-type": "application/json" },
+      headers: { ...COM_ORIGEM, "content-type": "application/json" },
       payload: '{"email": ',
     });
 
@@ -143,7 +152,7 @@ describe("formato único de erro", () => {
     const resposta = await app.inject({
       method: "POST",
       url: "/teste/cadastro",
-      headers: { "content-type": "text/plain" },
+      headers: { ...COM_ORIGEM, "content-type": "text/plain" },
       payload: "email=ana@exemplo.com",
     });
 

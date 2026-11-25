@@ -2,9 +2,11 @@
 // API e abre a porta. Separado do server.ts (a porta de entrada do processo) para ser testado.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { montarApp } from "./app.js";
+import { criarAutenticacao } from "./modules/auth/autenticacao.js";
 import { avisosDoAmbiente } from "./config/avisos.js";
 import { lerConfiguracao } from "./config/env.js";
 import { criarBanco, verificadorDoBanco, type Banco } from "./shared/banco.js";
+import { relogioDoSistema } from "./shared/relogio.js";
 
 export interface Servidor {
   app: FastifyInstance;
@@ -36,6 +38,14 @@ export async function iniciarServidor(
   const app = await montarApp({
     configuracao,
     verificarBanco: verificadorDoBanco(banco),
+    autenticar: criarAutenticacao({
+      cliente: banco.administracao,
+      configuracao: configuracao.acesso.sessao,
+      relogio: relogioDoSistema,
+      aoFalhar: (falha) => {
+        destino.log?.warn(falha, "não foi possível renovar a sessão");
+      },
+    }),
     aoFechar: () => banco.fechar(),
   });
   destino.log = app.log;

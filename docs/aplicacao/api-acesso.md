@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B em andamento (T006, sessões, e T007, CSRF, prontas). As rotas (login, convite, usuários) chegam nos blocos B e C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B em andamento (T006 a T008 prontas: sessões, CSRF e autenticação). As rotas (login, convite, usuários) chegam nos blocos B e C.
 
 ## Configuração de acesso (T001)
 
@@ -85,3 +85,24 @@ Vieram do review-gate do bloco A; a migration anterior já estava aplicada e nã
 - **Rotas autenticadas de escrita:** a `Origin` **e** o cabeçalho `x-csrf-token`, que é o HMAC do id da sessão com uma subchave do segredo (`derivarSubchaves`: uma chave para o CSRF e outra para o identificador do e-mail desconhecido, para uma chave nunca servir dois usos). Como é derivado, o token pode ser devolvido a qualquer momento (`GET /minha-conta`) sem ser guardado, e só vale para aquela sessão; trocar o segredo o invalida. A comparação é em tempo constante.
 - **`Origin`:** tem de ser exatamente uma das `ORIGENS_DA_ADMIN` (comparação de texto inteiro, nunca prefixo). `null`, vazia, prefixo, sufixo, subdomínio, outro esquema, outra porta, caminho, credenciais, maiúsculas e cabeçalho repetido são recusados. Uma `Origin` errada não é salva por um `Referer` certo. Sem `Origin`, vale o `Referer` lido como endereço (a origem dele tem de ser exata; o caminho não importa). Sem nenhuma origem configurada, **recusa tudo**: faltar configuração nunca deixa a porta aberta.
 - **A resposta é sempre a mesma:** 403 `csrf_invalido`, sem dizer qual origem era a esperada nem qual dos dois testes falhou.
+
+## Autenticação e papéis no plugin `acesso` (T008)
+
+`api/src/plugins/acesso.ts` (a regra) e `api/src/modules/auth/autenticacao.ts` (quem é a pessoa do cookie). O plugin continua exigindo que toda rota declare `config.acesso` e o schema de resposta; o que mudou é que a rota que não é pública deixou de responder sempre 401 e passou a conferir de verdade.
+
+**A ordem das respostas (CA3.12)**, toda no `preParsing`, antes de ler o corpo:
+
+1. **401** `nao_autenticado` (sem cookie) ou `sessao_expirada` (cookie que não vale);
+2. **403** `sem_permissao` (o papel não alcança a rota);
+3. **403** `csrf_invalido` (escrita: `Origin` e, nas autenticadas, o token anti-CSRF);
+4. **400** `validacao` (o corpo, que o Fastify valida depois).
+
+Quem não tem acesso não gasta a leitura do corpo, e as respostas 401 e 403 saem com os cabeçalhos de segurança, o CORS e o `x-request-id` das demais.
+
+- **Papéis:** o administrador alcança tudo; o editor alcança `logado` e `editor`. **Escrita pública** (login, logout, esqueci, redefinir, aceitar convite, confirmar troca) confere só a `Origin`.
+- **Uma consulta só por requisição:** um `SELECT` com `JOIN` entre `sessao` e `usuario` (usa o índice de `sessao(token_hash)` e a chave de `usuario`). Só devolve se a sessão não venceu **e** a pessoa está `ativa`: desativar ou excluir alguém derruba a sessão dela na próxima requisição, mesmo com a linha existindo (CA3.3, CA4.8). O papel vem da consulta a cada vez, sem cache: papel novo vale na próxima requisição (CA3.5). O Prisma, com `findFirst` e relação, faria duas idas ao banco; por isso a consulta é SQL parametrizado.
+- **Cookie impossível nem chega ao banco:** o token tem sempre 43 caracteres base64url; qualquer outra coisa é recusada antes de calcular o hash ou consultar.
+- **Renovação sem esperar:** depois de autenticar, a validade e o "último uso" são gravados sem a requisição esperar, no máximo uma vez por minuto (T006).
+- **A rota enxerga** `pedido.autenticacao`, com `sessao` (id, validade) e `usuario` (**só** id, nome, e-mail e papel; nunca o hash da senha).
+- **Falha fechado:** sem um autenticador configurado, nenhuma sessão vale. Banco fora do ar na hora de autenticar responde 503 `indisponivel`, sem detalhe interno (CA6.4).
+- **IP:** `X-Forwarded-For` de quem não é proxy confiável é ignorado; vale o endereço da conexão (CA7.11).

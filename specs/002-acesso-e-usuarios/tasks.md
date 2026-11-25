@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 7 de 17
+- **Progresso:** 8 de 17
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -44,7 +44,7 @@ Regras:
   - teste antes: rotas públicas só com `Origin`; rotas autenticadas com `Origin` e token; token de outra sessão, sem token e token errado; `Origin` `null`, fora da lista, prefixo, sufixo, outro esquema, outra porta; sem `Origin` com `Referer` de origem exata e sem `Referer`; `timingSafeEqual`;
   - `plugins/csrf.ts` e as subchaves do segredo.
   - Critérios: CA3.6.
-- [ ] T008 Autenticação e papéis no plugin `acesso`:
+- [x] T008 Autenticação e papéis no plugin `acesso` (feita em 24/11/2026: 25 testes de HTTP e 14 de integração vistos vermelhos antes, passando; o `findFirst` com relação do Prisma faz duas idas ao banco, então a consulta é um `JOIN` em SQL parametrizado; os testes antigos da Fase 0 que escreviam em rota pública passaram a mandar a `Origin`, como a RN21 manda):
   - teste antes: sem cookie (`nao_autenticado`), sessão vencida ou apagada (`sessao_expirada`), papel insuficiente (403), papel novo na próxima requisição, usuário desativado cai na hora, sessão de pessoa desativada não autentica mesmo existindo a linha, banco fora (503), ordem 401 → 403 papel → 403 origem e token → 400 corpo, `X-Forwarded-For` não confiável ignorado, a matriz da Fase 0 continua verde;
   - `plugins/acesso.ts` troca a recusa 401 pela conferência real; uma consulta só junta sessão e usuário (verificada pelo evento de consulta do Prisma).
   - Critérios: CA3.1, CA3.2, CA3.3, CA3.4, CA3.5, CA3.12, CA4.8, CA6.4, CA7.11.

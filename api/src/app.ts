@@ -1,13 +1,16 @@
 // Monta a API (spec 000; plano §1 e §3): plugins e rotas, sem abrir a porta (isso é do servidor.ts).
 // Os testes chamam montarApp e usam app.inject, sem rede.
+import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import type { DestinationStream } from "pino";
 import { z } from "zod";
 import type { Configuracao } from "./config/env.js";
+import type { Autenticar } from "./modules/auth/autenticacao.js";
 import { criarProntidao } from "./modules/saude/prontidao.js";
 import { registrarRotasDeSaude } from "./modules/saude/rotas.js";
 import { registrarAcesso } from "./plugins/acesso.js";
+import { derivarSubchaves } from "./plugins/csrf.js";
 import { registrarErros } from "./plugins/erros.js";
 import { opcoesDoLog } from "./plugins/logs.js";
 import { geradorDeId } from "./plugins/request-id.js";
@@ -24,6 +27,11 @@ export interface DependenciasDaApp {
   /** Confere se o banco responde (usado pelo /health/ready); rejeita se não. */
   verificarBanco: () => Promise<void>;
   relogio?: Relogio;
+  /**
+   * Quem é a pessoa do cookie de sessão (ver `criarAutenticacao`). Sem ele, nenhuma sessão vale:
+   * falha fechado, e toda rota que não é pública responde 401.
+   */
+  autenticar?: Autenticar;
   /** O que fechar quando a API desliga (ex.: as conexões com o banco). */
   aoFechar?: () => Promise<void>;
 }
@@ -37,6 +45,7 @@ export async function montarApp({
   destinoDoLog,
   verificarBanco,
   relogio = relogioDoSistema,
+  autenticar = () => Promise.resolve(null),
   aoFechar,
 }: DependenciasDaApp): Promise<FastifyInstance> {
   const app = Fastify({
@@ -66,7 +75,13 @@ export async function montarApp({
     void resposta.header("x-request-id", pedido.id);
   });
   // Antes de qualquer plugin que crie rotas: a rota do CORS também passa pela conferência.
-  registrarAcesso(app);
+  registrarAcesso(app, {
+    autenticar,
+    origensDaAdmin: configuracao.acesso.origensDaAdmin,
+    chaveCsrf: derivarSubchaves(configuracao.acesso.segredo).csrf,
+  });
+  // O cookie de sessão é opaco (não assinado): lê-se o valor e o banco decide se vale.
+  await app.register(cookie);
   await registrarSeguranca(app, configuracao);
   registrarErros(app);
 

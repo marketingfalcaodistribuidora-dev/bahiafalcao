@@ -19,6 +19,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 
 - CSRF sem pacote: `Origin` exata nas rotas públicas de escrita; `Origin` e token anti-CSRF (HMAC do id da sessão) nas autenticadas; erro 403 `csrf_invalido` (T007).
 
+- Autenticação por sessão no plugin `acesso`: 401 `nao_autenticado` ou `sessao_expirada`, 403 `sem_permissao`, `Origin` e CSRF na escrita, na ordem 401 → 403 papel → 403 origem e token → 400 corpo; uma consulta só por requisição (T008).
+
 ### Corrigido (review-gate do bloco A)
 
 - A fila de tarefas não derruba mais o processo quando um callback de log lança.
