@@ -187,16 +187,16 @@ describe("token", () => {
   it("recusa o mesmo hash duas vezes e tipo fora da lista", async () => {
     const usuario = await criarUsuario("token@exemplo.com");
     await cliente.query(
-      `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em) VALUES ($1, 'convite', 'hash-unico', $2, $2)`,
+      `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em) VALUES ($1, 'convite', 'hash-unico', $2, $2::timestamptz + interval '1 hour')`,
       [usuario, AGORA],
     );
 
     const repetido = await falhaDe(
-      `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em) VALUES ($1, 'redefinir_senha', 'hash-unico', $2, $2)`,
+      `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em) VALUES ($1, 'redefinir_senha', 'hash-unico', $2, $2::timestamptz + interval '1 hour')`,
       [usuario, AGORA],
     );
     const tipo = await falhaDe(
-      `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em) VALUES ($1, 'outro', 'outro-hash', $2, $2)`,
+      `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em) VALUES ($1, 'outro', 'outro-hash', $2, $2::timestamptz + interval '1 hour')`,
       [usuario, AGORA],
     );
 
@@ -207,7 +207,7 @@ describe("token", () => {
   it("não aceita token de um usuário que não existe", async () => {
     const falha = await falhaDe(
       `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em)
-       VALUES (gen_random_uuid(), 'convite', 'sem-dono', $1, $1)`,
+       VALUES (gen_random_uuid(), 'convite', 'sem-dono', $1, $1::timestamptz + interval '1 hour')`,
       [AGORA],
     );
 
@@ -219,12 +219,12 @@ describe("token", () => {
 
     const falha = await falhaDe(
       `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em, email_novo)
-       VALUES ($1, 'convite', 'convite-com-email', $2, $2, 'novo@exemplo.com')`,
+       VALUES ($1, 'convite', 'convite-com-email', $2, $2::timestamptz + interval '1 hour', 'novo@exemplo.com')`,
       [usuario, AGORA],
     );
     const certo = await falhaDe(
       `INSERT INTO token (usuario_id, tipo, hash, criado_em, expira_em, email_novo)
-       VALUES ($1, 'trocar_email', 'troca-com-email', $2, $2, 'novo@exemplo.com')`,
+       VALUES ($1, 'trocar_email', 'troca-com-email', $2, $2::timestamptz + interval '1 hour', 'novo@exemplo.com')`,
       [usuario, AGORA],
     );
 
@@ -322,6 +322,7 @@ describe("índices (plano §3: cada um com a consulta que o usa, e nenhum a mais
       "sessao_usuario_id_idx",
       "tentativa_desconhecida_primeira_falha_em_idx",
       "token_hash_key",
+      "token_um_trocar_email_pendente",
       "token_usuario_id_tipo_criado_em_idx",
       "usuario_email_key",
     ]);

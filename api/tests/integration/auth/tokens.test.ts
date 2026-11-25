@@ -184,7 +184,10 @@ describe("consultarLink (a consulta barata que vem antes do hash, CA5.9)", () =>
     expect(await consultar(valido.token, "convite")).toBeNull();
     expect(await consultar(usado.token, "trocar_email")).toBeNull();
     expect(await consultar(deDesativado.token, "redefinir_senha")).toBeNull();
-    await prisma().token.update({ where: { hash: hashDoToken(vencido.token) }, data: { expiraEm: agoraMais(-1) } });
+    await prisma().token.update({
+      where: { hash: hashDoToken(vencido.token) },
+      data: { criadoEm: agoraMais(-2 * UMA_HORA), expiraEm: agoraMais(-1) },
+    });
     expect(await consultar(vencido.token, "convite")).toBeNull();
     await emitir(ativo.id, "redefinir_senha", { agora: agoraMais(10) });
     expect(await consultar(valido.token, "redefinir_senha")).toBeNull();
