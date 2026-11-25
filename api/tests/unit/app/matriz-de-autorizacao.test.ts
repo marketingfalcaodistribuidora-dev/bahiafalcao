@@ -11,9 +11,11 @@ import type { Autenticacao } from "../../../src/modules/auth/autenticacao.js";
 import { FilaDeHash } from "../../../src/modules/auth/fila-de-hash.js";
 import { EmailDeMemoria } from "../../../src/modules/email/memoria.js";
 import { rotasSemEntrada, type EntradaDaMatriz } from "../../../src/plugins/acesso.js";
+import { derivarSubchaves, gerarTokenCsrf } from "../../../src/plugins/csrf.js";
 import { appDeTeste, configuracaoDeTeste } from "./apoio-app.js";
 
 const ORIGEM = "https://admin.exemplo.com.br";
+const CHAVE_CSRF = derivarSubchaves(configuracaoDeTeste().acesso.segredo).csrf;
 const relogio = { agora: () => 0 };
 const sessaoDe = (papel: "admin" | "editor"): Autenticacao => ({
   sessao: { id: `s-${papel}`, lembrar: false, expiraEm: new Date(1), limiteEm: new Date(2) },
@@ -42,6 +44,8 @@ const TODOS = (status: number): Record<Papel, number> => ({
 
 interface EntradaComEsperado extends EntradaDaMatriz {
   esperado: Record<Papel, number>;
+  /** O endereço usado na chamada, quando difere do molde da rota (id e consulta de exemplo). */
+  urlDeTeste?: string;
   /** Cabeçalhos da rota (além do cookie do papel). */
   cabecalhos?: Record<string, string>;
   corpo?: Record<string, unknown>;
@@ -77,6 +81,26 @@ const MATRIZ: EntradaComEsperado[] = [
     corpo: {},
   },
   { metodo: "POST", url: "/api/admin/esqueci-senha", esperado: TODOS(400), cabecalhos: { origin: ORIGEM }, corpo: {} },
+  // Usuários (T011): só o Administrador. Com a sessão, a Origin e o token CSRF de cada papel, o Editor recebe
+  // 403, o Administrador passa pelo acesso e cai na validação (400, com um id e uma consulta inválidos de
+  // propósito, para a matriz não depender do banco), e quem não tem sessão válida recebe 401.
+  ...[
+    { metodo: "GET", url: "/api/admin/usuarios", urlDeTeste: "/api/admin/usuarios?pagina=0" },
+    { metodo: "POST", url: "/api/admin/usuarios", corpo: {} },
+    { metodo: "PUT", url: "/api/admin/usuarios/:id", urlDeTeste: "/api/admin/usuarios/x", corpo: {} },
+    { metodo: "DELETE", url: "/api/admin/usuarios/:id", urlDeTeste: "/api/admin/usuarios/x", corpo: {} },
+    {
+      metodo: "POST",
+      url: "/api/admin/usuarios/:id/reenviar-convite",
+      urlDeTeste: "/api/admin/usuarios/x/reenviar-convite",
+    },
+    { metodo: "POST", url: "/api/admin/usuarios/:id/desativar", urlDeTeste: "/api/admin/usuarios/x/desativar" },
+    { metodo: "POST", url: "/api/admin/usuarios/:id/reativar", urlDeTeste: "/api/admin/usuarios/x/reativar" },
+    { metodo: "POST", url: "/api/admin/usuarios/:id/desbloquear", urlDeTeste: "/api/admin/usuarios/x/desbloquear" },
+  ].map((rota): EntradaComEsperado => ({
+    ...(rota as EntradaComEsperado),
+    esperado: { anonimo: 401, editor: 403, administrador: 400, desativado: 401, sessao_expirada: 401 },
+  })),
   // Logout (T009): pública (só Origin); sair é sempre possível.
   { metodo: "POST", url: "/api/admin/logout", esperado: TODOS(204), cabecalhos: { origin: ORIGEM } },
 ];
@@ -84,8 +108,16 @@ const MATRIZ: EntradaComEsperado[] = [
 /** O cookie de cada papel. O autenticador falso só reconhece o do editor e o do administrador. */
 const CABECALHOS_DO_PAPEL: Record<Papel, Record<string, string>> = {
   anonimo: {},
-  editor: { cookie: "__Host-sessao=token-editor" },
-  administrador: { cookie: "__Host-sessao=token-admin" },
+  editor: {
+    cookie: "__Host-sessao=token-editor",
+    origin: ORIGEM,
+    "x-csrf-token": gerarTokenCsrf(CHAVE_CSRF, "s-editor"),
+  },
+  administrador: {
+    cookie: "__Host-sessao=token-admin",
+    origin: ORIGEM,
+    "x-csrf-token": gerarTokenCsrf(CHAVE_CSRF, "s-admin"),
+  },
   desativado: { cookie: "__Host-sessao=token-de-quem-foi-desativado" },
   sessao_expirada: { cookie: "__Host-sessao=token-vencido" },
 };
@@ -123,7 +155,7 @@ describe("matriz de autorização", () => {
   )("$rota como $papel", async ({ entrada, papel }) => {
     const resposta = await app.inject({
       method: entrada.metodo,
-      url: entrada.url,
+      url: entrada.urlDeTeste ?? entrada.url,
       headers: { ...CABECALHOS_DO_PAPEL[papel], ...entrada.cabecalhos },
       ...(entrada.corpo && { payload: entrada.corpo }),
     });

@@ -73,6 +73,20 @@ export class ErroCsrfInvalido extends ErroDeDominio {
   }
 }
 
+/**
+ * A ação é recusada pela regra de negócio, e não por formato ou permissão: agir sobre si mesmo, deixar o sistema
+ * sem Administrador ativo, desativar quem não está ativo...: 409.
+ */
+export class ErroAcaoNaoPermitida extends ErroDeDominio {
+  override readonly name = "ErroAcaoNaoPermitida";
+  readonly codigo = "acao_nao_permitida";
+  readonly status = 409;
+
+  constructor(mensagem = "Esta ação não é permitida.") {
+    super(mensagem);
+  }
+}
+
 /** Rota ou recurso que não existe: 404. */
 export class ErroNaoEncontrado extends ErroDeDominio {
   override readonly name = "ErroNaoEncontrado";

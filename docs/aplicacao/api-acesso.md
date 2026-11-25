@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); usuários e minha conta chegam no resto do bloco C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); a gestão de usuários também (T011); minha conta e os comandos de instalação chegam no resto do bloco C.
 
 ## Configuração de acesso (T001)
 
@@ -187,3 +187,29 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 **"Esqueci a senha"** responde **202 sempre**, com o mesmo corpo para e-mail que existe e que não existe, **antes de qualquer consulta ao banco ou envio** (CA7.2): a rota só agenda o trabalho na fila (faixa `esqueci`, no máximo 20 esperando) e volta. O trabalho: acha a pessoa (só conta ativa; conta bloqueada também, porque redefinir é o caminho de volta), e, **sob a trava da pessoa**, conta os pedidos da última hora e emite o link. No máximo **3 pedidos por hora** por e-mail (CA5.2); dez pedidos ao mesmo tempo geram um único link vivo e no máximo 3 e-mails. O e-mail sai por outra fila (envio); se o serviço de e-mail estiver fora, a resposta é a mesma e só o log de segurança registra `email_falhou`, sem o endereço (CA6.2). Convite pendente, desativada ou inexistente: nada é enviado e nada diferente é respondido.
 
 **Log de segurança:** `link_invalido`, `convite_aceito`, `senha_redefinida`, `esqueci_limite_por_hora`, `esqueci_descartado` e `esqueci_falhou`, só com IP, requisição, pessoa e o identificador (HMAC) do e-mail. Nunca o e-mail, o link nem o token.
+
+## Usuários (T011)
+
+`api/src/modules/usuarios/` (`servico.ts`, `usuarios.repositorio.ts`, `rotas.ts`, `validacao.ts`). Oito rotas sob `/api/admin/usuarios`, **só do Administrador** (o Editor recebe 403 `sem_permissao` em todas, mesmo com sessão, Origin e token certos), só JSON, corpo de até 10 KB, entrada estrita, `{id}` sempre um identificador válido (400 se não for) e saída com lista fechada de campos: `id`, `nome`, `email`, `papel`, `situacao`, `ultimoAcesso` e `criadoEm`. Nunca hash de senha, contagem de erros, pausa nem quem convidou. A situação mostrada é **derivada**: convite pendente, convite expirado, ativo, bloqueado ou desativado.
+
+| Rota | O que faz |
+|---|---|
+| `GET /usuarios?pagina=&situacao=` | 25 por página, com o total (`count(*) OVER()`); filtro por situação; sem excluídos; página de 1 a 1000 e situação de uma lista fechada (senão 400) |
+| `POST /usuarios` | convida (nome, e-mail em ASCII, papel); 201 com o usuário e o `convite` (`emailEnviado` e o `link`, só nesta resposta) |
+| `PUT /usuarios/{id}` | muda nome e/ou papel; vale na próxima requisição da pessoa |
+| `DELETE /usuarios/{id}` | exclui, com `confirmacao` igual a `EXCLUIR` (o servidor também confere) |
+| `POST /usuarios/{id}/reenviar-convite` | link novo; o anterior deixa de valer |
+| `POST /usuarios/{id}/desativar` e `/reativar` | desativa (sessões e links caem na hora) / reativa (apaga as sessões) |
+| `POST /usuarios/{id}/desbloquear` | zera o bloqueio; com `enviarLinkDeSenha`, manda o link de redefinição **por e-mail** (nunca na resposta) |
+
+**Regras de entrada (CA2.2 a CA2.4):** o nome tem de 1 a 120 caracteres, numa linha só, sem caractere de controle nem de formato do Unicode (inversão de direção, largura zero), sem `://` nem `www.`. O e-mail é só ASCII, de até 254 caracteres, guardado em minúsculas e sem espaços nas pontas. As mensagens de validação não repetem o valor enviado. E-mail repetido, inclusive de desativado, é 409 `conflito` com o erro no campo `email`; dois convites ao mesmo tempo para o mesmo e-mail dão um 201 e um 409.
+
+**As proteções valem também com pedidos ao mesmo tempo (CA4.1, CA4.9):** tudo que muda o conjunto de Administradores (desativar, excluir, rebaixar) pede **primeiro** uma trava de transação dos administradores (`pg_advisory_xact_lock`), depois a linha da pessoa, depois token e sessão (a mesma ordem de aceitar e redefinir). Dois pedidos se enfileiram e o segundo vê o resultado do primeiro: nunca sobra o sistema sem Administrador ativo, e um dos dois é recusado (409 `acao_nao_permitida`). Ninguém desativa, exclui ou rebaixa a si mesmo (pode mudar o próprio nome), e quem age tem de ser um Administrador ativo no momento (conferido sob a trava). Seis desativações ao mesmo tempo terminam sem 503, mesmo com só 5 conexões, porque a espera pela trava é curta (`lock_timeout` de 3 s no pool de administração).
+
+**Estados (decisão do plano):** só se desativa quem está ativo e só se reativa quem está desativado; para desfazer um convite errado, exclui-se. Quem já tem senha não recebe convite (409). Excluído responde **404 em tudo**, como se nunca tivesse existido.
+
+**Convite e e-mail (CA1.7, CA1.8, CA6.1):** o link (com `#token=`, que não vai para servidor, log nem `Referer`) vai na resposta **só uma vez**, e a exibição fica em `atividade` como `convite_link_exibido`, sem o link, o nome nem o e-mail. O e-mail do convite é enviado **depois** de gravar, fora de transação, e aguardado com o tempo limite do adaptador: se o serviço de e-mail estiver fora, o usuário nasce com convite pendente e a resposta avisa `emailEnviado: false`, trazendo o link para copiar. O **teto de e-mails por hora** (`LIMITE_EMAILS_POR_HORA`) conta as linhas de `atividade` de quem convida (convites e reenvios, mais as trocas de e-mail da T012) sob uma trava por pessoa, então vale mesmo com pedidos ao mesmo tempo e sobrevive a reinícios; passou do teto, 429 e nenhum e-mail sai.
+
+**Excluir (LGPD, CA1.12, CA1.12b):** apaga os links (inclusive o e-mail novo de uma troca pendente) e as sessões, e zera nome, e-mail e hash da senha; o `id` fica e o histórico (`atividade`, que nunca leva nome nem e-mail) segue apontando para ele. Uma varredura de `usuario`, `token`, `sessao` e `atividade` não acha mais nenhum dado da pessoa, e o e-mail liberado pode ser convidado de novo.
+
+**Registro:** `convite_enviado`, `convite_reenviado`, `convite_link_exibido`, `usuario_editado`, `usuario_desativado`, `usuario_reativado`, `usuario_desbloqueado` e `usuario_excluido`, com quem fez, quando, o alvo e o IP, na mesma transação da ação.

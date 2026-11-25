@@ -27,6 +27,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 
 - Aceitar convite, "esqueci a senha" e redefinir senha (`POST /api/admin/aceitar-convite`, `/esqueci-senha` e `/redefinir-senha`): link validado por consulta barata antes de qualquer hash, senha fraca não gasta o link, consumo atômico sob a trava da pessoa, redefinir encerra as outras sessões e os outros links e avisa depois da resposta, "esqueci" responde 202 antes de qualquer trabalho e limita a 3 pedidos por hora por e-mail.
 
+- Gestão de usuários (`/api/admin/usuarios`): convidar com link só na resposta e e-mail que pode falhar sem derrubar a ação, reenviar, listar (25 por página, situação derivada, sem excluídos), editar, desativar, reativar, desbloquear e excluir (LGPD); só o Administrador; as proteções (a si mesmo, o último Administrador ativo) valem com pedidos ao mesmo tempo pela trava de transação dos administradores; teto de e-mails por hora (T011).
+
 ### Corrigido (review-gate do bloco B)
 
 - O desligamento espera as filas de segundo plano antes de fechar o banco (eram dois hooks na ordem inversa).

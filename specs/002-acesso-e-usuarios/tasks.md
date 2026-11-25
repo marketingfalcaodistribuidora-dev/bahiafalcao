@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 10 de 17 (bloco B aprovado)
+- **Progresso:** 11 de 17 (bloco B aprovado)
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -62,7 +62,7 @@ Regras:
   - teste antes: convite aceito entra direto; link usado, vencido, de outro tipo, inexistente ou de pessoa desativada ou excluída dá a mesma resposta e não calcula hash; senha fraca não consome o link; duas abas ao mesmo tempo; "esqueci" responde 202 antes de tocar no banco e no e-mail, igual para e-mail que existe ou não, e respeita 3 por hora; redefinir com a conta bloqueada funciona e desbloqueia; redefinir encerra as outras sessões, invalida os outros links, entra direto e avisa depois da resposta; e-mail fora do ar não muda a resposta; aceitar e redefinir ao mesmo tempo da desativação, 20 vezes, sem erro 500 nem sessão sobrando; 10 pedidos simultâneos de "esqueci" geram no máximo 3 e-mails; `atividade` de `convite_aceito` e `senha_redefinida`;
   - `modules/auth/` (rotas e services).
   - Critérios: CA1.2, CA1.6, CA1.6b, CA1.11b, CA2.5, CA2.9, CA4.2, CA4.3, CA5.2, CA5.5, CA5.9, CA6.2, CA6.3, CA7.2, CA7.10.
-- [ ] T011 Usuários (também, do review-gate B: ao desativar ou excluir, as sessões são apagadas e o cookie final da resposta tem de ser o de **apagar**, e não o reemitido pela renovação: teste) (também: o `nome` não vazio e sem caracteres de formato do Unicode, sem `://` nem `www.`; o e-mail de destino em ASCII estrito antes de entrar no `EmailSender`):
+- [x] T011 Usuários (feita em 24/11/2026: 33 testes do serviço e 62 das rotas vistos vermelhos antes, passando; a matriz de autorização ganhou as oito rotas com os cinco papéis; do review-gate B: ninguém desativa nem exclui a si mesmo, então o cookie do Administrador nunca é o de apagar nessas ações, e um teste confere que agir sobre outra pessoa não mexe no cookie dele; o CA4.3, reenviar o convite enquanto a pessoa aceita o link antigo, ficou coberto pelo consumo atômico da T010 e pelo teste de reenvio, que deixa um só link vivo) (também: o `nome` não vazio e sem caracteres de formato do Unicode, sem `://` nem `www.`; o e-mail de destino em ASCII estrito antes de entrar no `EmailSender`):
   - teste antes: convidar (link na resposta, `convite_link_exibido` em `atividade`, `emailEnviado`, e-mail repetido inclusive de desativado, só ASCII, nome sem quebra de linha), reenviar, listar (25 por página, filtro, "convite expirado" correto depois da limpeza, sem excluídos, página e situação validadas), editar nome e papel, desativar (sessões e links caem) e reativar (apaga as sessões), desbloquear (com e sem link de senha), excluir (EXCLUIR, varredura sem nome nem e-mail em `usuario`, `token`, `sessao` e `atividade`, id fica, e-mail liberado), ações sobre excluído dão 404, proteções (a si mesmo, último Administrador), dois Administradores se desativando ao mesmo tempo, seis desativações simultâneas sem 503, dois convites para o mesmo e-mail, teto de e-mails por hora, Editor com 403;
   - `modules/usuarios/` com a trava de transação (primeiro, antes de qualquer trava de linha), `lock_timeout` de 3 s e tudo por `tx`.
   - Critérios: CA1.7 a CA1.12, CA1.12b, CA1.15, CA2.2 a CA2.4, CA2.7, CA2.10, CA3.2, CA3.8, CA4.1, CA4.4, CA4.9, CA5.6, CA5.11, CA6.1.
