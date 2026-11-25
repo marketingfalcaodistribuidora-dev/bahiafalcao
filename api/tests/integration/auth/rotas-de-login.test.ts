@@ -319,6 +319,15 @@ describe("POST /api/admin/logout (CA1.5)", () => {
     expect(depois.statusCode).toBe(401);
   });
 
+  it("o corpo, se vier, tem de ser vazio: campo desconhecido é 400", async () => {
+    const vazio = await app.inject({ method: "POST", url: LOGOUT, headers: COM_ORIGEM, payload: {} });
+    const comCampo = await app.inject({ method: "POST", url: LOGOUT, headers: COM_ORIGEM, payload: { x: 1 } });
+
+    expect(vazio.statusCode).toBe(204);
+    expect(comCampo.statusCode).toBe(400);
+    expect(comCampo.json()).toMatchObject({ erro: "validacao" });
+  });
+
   it("sem sessão (ou com cookie qualquer) também responde 204: sair é sempre possível", async () => {
     const sem = await app.inject({ method: "POST", url: LOGOUT, headers: COM_ORIGEM });
     const lixo = await app.inject({

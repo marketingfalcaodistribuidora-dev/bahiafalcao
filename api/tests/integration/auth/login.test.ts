@@ -57,7 +57,7 @@ class FilaQueConta extends FilaDeHash {
   }
 }
 
-function montar(ajustes: { filaDeHash?: FilaDeHash; email?: EmailSender } = {}) {
+function montar(ajustes: { filaDeHash?: FilaDeHash; email?: EmailSender; filaDoBanco?: FilaDeTarefas } = {}) {
   email = new EmailDeMemoria();
   filaDeHash = new FilaQueConta({ concorrencia: 2, hashesPorSegundo: 100, relogio });
   filaDeTarefas = new FilaDeTarefas({
@@ -65,6 +65,8 @@ function montar(ajustes: { filaDeHash?: FilaDeHash; email?: EmailSender } = {}) 
     maximoPorFaixa: { avisos: 100, esqueci: 20 },
     relogio: () => agora,
   });
+  // A fila do banco (registros em `atividade`) pode ser trocada por uma que recusa tudo.
+  const filaDoBanco = ajustes.filaDoBanco ?? filaDeTarefas;
   logDeSeguranca = [];
   const destino = new Writable({
     write(pedaco: Buffer, _codificacao, pronto) {
@@ -78,7 +80,7 @@ function montar(ajustes: { filaDeHash?: FilaDeHash; email?: EmailSender } = {}) 
     banco: prisma(),
     email: ajustes.email ?? email,
     filaDeEnvio: filaDeTarefas,
-    filaDoBanco: filaDeTarefas,
+    filaDoBanco,
     ligacoes: ligacoesDaAdmin(configuracao.urlDaAdmin),
     configuracao,
     relogio,
@@ -94,7 +96,7 @@ function montar(ajustes: { filaDeHash?: FilaDeHash; email?: EmailSender } = {}) 
     chaveDoEmail: subchaves.email,
     seguranca,
     avisos,
-    filaDeTarefas,
+    filaDeTarefas: filaDoBanco,
   });
 }
 
@@ -344,23 +346,94 @@ describe("bloqueio (RN11, CA5.1, CA7.3)", () => {
     expect(depois.bloqueadoAte).not.toBeNull();
   });
 
-  it("a fila de hash cheia (503) não conta como senha errada: a tentativa volta", async () => {
+  it("fila de hash cheia: 503 ANTES de tocar no banco, sem tentativa reservada e sem linha criada", async () => {
     const usuario = await pessoa();
     const cheia = new FilaDeHash({ concorrencia: 1, hashesPorSegundo: 8, relogio, maximoNaFila: 0 });
     montar({ filaDeHash: cheia });
-    // Ocupa a única permissão para o login receber 503.
-    const ocupada = cheia.executar(() => new Promise<void>((resolver) => setTimeout(resolver, 300)));
+    // Segura a única permissão numa promessa controlada à mão (sem timer): o login recebe 503.
+    let liberar!: () => void;
+    const ocupada = cheia.executar(
+      () =>
+        new Promise<void>((resolver) => {
+          liberar = resolver;
+        }),
+    );
+    const linhasAntes = await prisma().tentativaDesconhecida.count();
 
-    const erro = await falhaDe(entrar(usuario.email ?? "", SENHA));
+    const deQuemExiste = await falhaDe(entrar(usuario.email ?? "", SENHA));
+    const deQuemNaoExiste = await falhaDe(entrar("novato@exemplo.com", SENHA));
+    liberar();
     await ocupada;
 
-    expect(erro).toBeInstanceOf(ErroIndisponivel);
+    expect(deQuemExiste).toBeInstanceOf(ErroIndisponivel);
+    expect(deQuemNaoExiste).toBeInstanceOf(ErroIndisponivel);
     const depois = await prisma().usuario.findUniqueOrThrow({ where: { id: usuario.id } });
     expect(depois.tentativasFalhas).toBe(0);
+    expect(await prisma().tentativaDesconhecida.count()).toBe(linhasAntes);
+  });
+
+  it("se o 503 vier DEPOIS da reserva (corrida pela última vaga), a tentativa volta e a linha de e-mail desconhecido some", async () => {
+    // A checagem prévia vê vaga, mas `executar` recusa: o caso raro da corrida.
+    class FilaQueSeArrepende extends FilaDeHash {
+      override haVaga() {
+        return true;
+      }
+      override executar<T>(): Promise<T> {
+        return Promise.reject(new ErroIndisponivel(1));
+      }
+    }
+    const usuario = await pessoa();
+    montar({ filaDeHash: new FilaQueSeArrepende({ concorrencia: 1, hashesPorSegundo: 8, relogio }) });
+
+    const deQuemExiste = await falhaDe(entrar(usuario.email ?? "", SENHA));
+    const deQuemNaoExiste = await falhaDe(entrar("novato@exemplo.com", SENHA));
+
+    expect(deQuemExiste).toBeInstanceOf(ErroIndisponivel);
+    expect(deQuemNaoExiste).toBeInstanceOf(ErroIndisponivel);
+    const depois = await prisma().usuario.findUniqueOrThrow({ where: { id: usuario.id } });
+    expect(depois).toMatchObject({ tentativasFalhas: 0, bloqueadoAte: null });
+    expect(await prisma().tentativaDesconhecida.count()).toBe(0);
+  });
+
+  it("a devolução mantém a linha de e-mail desconhecido que já tinha outras falhas", async () => {
+    class FilaQueSeArrepende extends FilaDeHash {
+      override haVaga() {
+        return true;
+      }
+      override executar<T>(): Promise<T> {
+        return Promise.reject(new ErroIndisponivel(1));
+      }
+    }
+    await falhaDe(entrar("novato@exemplo.com", "errada"));
+    await falhaDe(entrar("novato@exemplo.com", "errada"));
+    montar({ filaDeHash: new FilaQueSeArrepende({ concorrencia: 1, hashesPorSegundo: 8, relogio }) });
+
+    await falhaDe(entrar("novato@exemplo.com", "errada"));
+
+    const linhas = await prisma().tentativaDesconhecida.findMany();
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]?.falhas).toBe(2);
   });
 });
 
 describe("aviso e registro do bloqueio (CA7.7, CA7.10)", () => {
+  it("fila do banco cheia: o registro do BLOQUEIO ainda é gravado (é a trilha de auditoria); o da falha comum é descartado, com rastro no log", async () => {
+    const usuario = await pessoa();
+    const cheia = new FilaDeTarefas({
+      concorrencia: 1,
+      maximoPorFaixa: { avisos: 0, esqueci: 0 },
+      relogio: () => agora,
+    });
+    montar({ filaDoBanco: cheia });
+
+    for (let i = 0; i < 5; i++) await falhaDe(entrar(usuario.email ?? "", "errada"));
+    await filaDeTarefas.esvaziar(5000);
+
+    expect(await prisma().atividade.count({ where: { usuarioId: usuario.id, acao: "conta_bloqueada" } })).toBe(1);
+    expect(await prisma().atividade.count({ where: { usuarioId: usuario.id, acao: "login_falha" } })).toBe(0);
+    expect(logDeSeguranca.join("")).toContain("atividade_descartada");
+  });
+
   it("o quinto erro grava UMA linha de atividade de bloqueio e manda UM aviso, depois da resposta", async () => {
     const usuario = await pessoa();
     for (let i = 0; i < 5; i++) await falhaDe(entrar(usuario.email ?? "", "errada"));

@@ -5,15 +5,12 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ConfiguracaoDeAcesso } from "../../config/env.js";
-import type { PrismaClient } from "../../generated/prisma/client.js";
 import { LIMITE_DA_SENHA } from "./senha.js";
 import type { ServicoDeLogin, UsuarioLogado } from "./login.js";
 import { NOME_DO_COOKIE, opcoesDoCookie, opcoesParaApagarOCookie } from "./sessoes.js";
-import { hashDoToken } from "./tokens.js";
 
 const LIMITE_DO_CORPO = 10 * 1024;
 const QUINZE_MINUTOS = "15 minutes";
-const FORMATO_DO_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 /** A pessoa como a API a mostra: lista fechada de campos (RN26). */
 export const esquemaDoUsuario = z.object({
@@ -44,11 +41,7 @@ const corpoDoLogin = z.strictObject({
 
 export function registrarRotasDeAuth(
   app: FastifyInstance,
-  {
-    login,
-    banco,
-    configuracao,
-  }: { login: ServicoDeLogin; banco: PrismaClient; configuracao: Pick<ConfiguracaoDeAcesso, "limiteAcessoPorIp"> },
+  { login, configuracao }: { login: ServicoDeLogin; configuracao: Pick<ConfiguracaoDeAcesso, "limiteAcessoPorIp"> },
 ): void {
   const rotas = app.withTypeProvider<ZodTypeProvider>();
   const limiteDeAcesso = { max: configuracao.limiteAcessoPorIp, timeWindow: QUINZE_MINUTOS };
@@ -92,14 +85,13 @@ export function registrarRotasDeAuth(
     {
       bodyLimit: LIMITE_DO_CORPO,
       config: { acesso: "publico" },
-      schema: { response: { 204: z.null() } },
+      // O corpo é vazio; se vier, campo desconhecido é recusado como em toda rota.
+      schema: { body: z.strictObject({}).nullish(), response: { 204: z.null() } },
     },
     async (pedido, resposta) => {
       const { "__Host-sessao": cookie } = pedido.cookies;
       // Só a sessão deste cookie. Sair é sempre possível: sem cookie, ou com um que não existe, é 204 igual.
-      if (cookie && FORMATO_DO_TOKEN.test(cookie)) {
-        await banco.sessao.deleteMany({ where: { tokenHash: hashDoToken(cookie) } });
-      }
+      await login.sair(cookie);
       void resposta.clearCookie(NOME_DO_COOKIE, opcoesParaApagarOCookie());
       return resposta.code(204).send(null);
     },

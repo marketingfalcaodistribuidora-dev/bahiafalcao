@@ -95,6 +95,10 @@ export async function devolverTentativaDesconhecida(
   cliente: Cliente,
   { chave, tentativas }: { chave: string; tentativas: number },
 ): Promise<void> {
+  // A linha que nasceu com esta tentativa (uma só falha, sem bloqueio) volta a não existir: um 503 não
+  // pode deixar rastro nem fazer a tabela crescer (review B).
+  await cliente.$executeRaw(Prisma.sql`
+    DELETE FROM tentativa_desconhecida WHERE chave = ${chave} AND falhas <= 1 AND bloqueado_ate IS NULL`);
   await cliente.$executeRaw(Prisma.sql`
     UPDATE tentativa_desconhecida SET
       bloqueado_ate = CASE WHEN falhas >= ${tentativas}::int THEN NULL ELSE bloqueado_ate END,

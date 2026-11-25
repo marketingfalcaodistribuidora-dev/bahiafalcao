@@ -26,6 +26,9 @@ type Transacao = Prisma.TransactionClient;
 
 const UMA_HORA_MS = 60 * 60 * 1000;
 
+/** O token (de e-mail ou de sessão) tem sempre 256 bits em base64url: 43 caracteres. Qualquer outra coisa é lixo. */
+export const FORMATO_DO_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
 export const hashDoToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** Um token novo (para mandar à pessoa) e o hash dele (para guardar). */

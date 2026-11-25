@@ -9,7 +9,7 @@ import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { Relogio } from "../../shared/relogio.js";
 import { buscarValidaComPessoa } from "./sessoes.repositorio.js";
 import { RegistroDeUsoDaSessao, tocarSessao, type ConfiguracaoDeSessao } from "./sessoes.js";
-import { hashDoToken } from "./tokens.js";
+import { FORMATO_DO_TOKEN, hashDoToken } from "./tokens.js";
 
 export interface Autenticacao {
   sessao: { id: string; lembrar: boolean; expiraEm: Date; limiteEm: Date };
@@ -19,9 +19,6 @@ export interface Autenticacao {
 
 /** O que o plugin `acesso` chama: o valor do cookie entra, a pessoa (ou null) sai. */
 export type Autenticar = (valorDoCookie: string) => Promise<Autenticacao | null>;
-
-/** O token de sessão tem sempre 256 bits em base64url: 43 caracteres. Qualquer outra coisa é lixo. */
-const FORMATO_DO_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 export function criarAutenticacao({
   cliente,

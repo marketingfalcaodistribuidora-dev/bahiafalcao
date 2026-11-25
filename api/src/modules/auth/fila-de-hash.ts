@@ -49,6 +49,17 @@ export class FilaDeHash {
     this.ultimaReposicao = opcoes.relogio.agora();
   }
 
+  /**
+   * Há vaga agora? Pergunta barata, SEM gastar ficha nem permissão: o login a faz antes de tocar no
+   * banco, para o 503 sair sem custo (e sem reservar tentativa nem criar linha de e-mail desconhecido).
+   * `executar` continua sendo o árbitro (outra requisição pode pegar a última vaga no meio).
+   */
+  haVaga(): boolean {
+    this.reporFichas();
+    if (this.fichas < 1) return false;
+    return this.emExecucao < this.opcoes.concorrencia || this.esperando.length < this.maximoNaFila;
+  }
+
   /** Roda a tarefa (um hash) quando houver permissão. Sem vaga, sem prazo ou sem ficha: 503. */
   async executar<T>(tarefa: () => Promise<T>): Promise<T> {
     this.reporFichas();

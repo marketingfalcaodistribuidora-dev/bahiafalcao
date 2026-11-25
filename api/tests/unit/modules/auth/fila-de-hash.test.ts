@@ -237,3 +237,53 @@ describe("concorrenciaDeHash", () => {
     expect(concorrenciaDeHash(cpus)).toBe(esperado);
   });
 });
+
+describe("FilaDeHash.haVaga: a checagem prévia, sem gastar ficha nem permissão (review B)", () => {
+  it("com permissão livre e fichas, há vaga, e perguntar não consome nada", () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 8 }));
+
+    for (let i = 0; i < 20; i++) expect(fila.haVaga()).toBe(true);
+  });
+
+  it("sem fichas (teto por segundo esgotado), não há vaga", async () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 50, hashesPorSegundo: 8 }));
+    for (let i = 0; i < 8; i++) await fila.executar(() => Promise.resolve(i));
+
+    expect(fila.haVaga()).toBe(false);
+  });
+
+  it("com a permissão ocupada e a fila de espera cheia, não há vaga", async () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 100, maximoNaFila: 1 }));
+    const a = tarefaControlada("a");
+    const b = tarefaControlada("b");
+    const primeira = fila.executar(a.tarefa);
+    const segunda = fila.executar(b.tarefa);
+    await deixarAndar();
+
+    expect(fila.haVaga()).toBe(false);
+    a.concluir();
+    await deixarAndar();
+    b.concluir();
+    await Promise.all([primeira, segunda]);
+  });
+
+  it("com a permissão ocupada mas ainda cabendo gente na fila, há vaga", async () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 100, maximoNaFila: 2 }));
+    const a = tarefaControlada("a");
+    const primeira = fila.executar(a.tarefa);
+    await deixarAndar();
+
+    expect(fila.haVaga()).toBe(true);
+    a.concluir();
+    await primeira;
+  });
+
+  it("volta a ter vaga quando as fichas se repõem", async () => {
+    const relogio = relogioFixo();
+    const fila = new FilaDeHash(opcoes({ concorrencia: 50, hashesPorSegundo: 8, relogio }));
+    for (let i = 0; i < 8; i++) await fila.executar(() => Promise.resolve(i));
+    relogio.avancar(1000);
+
+    expect(fila.haVaga()).toBe(true);
+  });
+});

@@ -117,3 +117,9 @@ export async function buscarValidaComPessoa(
     usuario: { id: linha.usuarioId, nome: linha.nome, email: linha.email, papel: linha.papel },
   };
 }
+
+/** Apaga a sessão que tem este hash (logout, login com cookie antigo). Devolve quantas saíram (0 ou 1). */
+export async function apagarPorHash(cliente: Cliente, tokenHash: string): Promise<number> {
+  const { count } = await cliente.sessao.deleteMany({ where: { tokenHash } });
+  return count;
+}

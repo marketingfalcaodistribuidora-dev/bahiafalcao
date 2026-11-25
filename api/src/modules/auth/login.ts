@@ -14,7 +14,12 @@
 import type { ConfiguracaoDeAcesso } from "../../config/env.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { gerarTokenCsrf } from "../../plugins/csrf.js";
-import { ErroContaBloqueada, ErroContaDesativada, ErroCredenciaisInvalidas } from "../../shared/erros.js";
+import {
+  ErroContaBloqueada,
+  ErroContaDesativada,
+  ErroCredenciaisInvalidas,
+  ErroIndisponivel,
+} from "../../shared/erros.js";
 import type { Relogio } from "../../shared/relogio.js";
 import { registrarAtividade } from "../atividades/atividades.js";
 import type { FilaDeTarefas } from "../email/fila-de-tarefas.js";
@@ -30,7 +35,9 @@ import {
 import type { FilaDeHash } from "./fila-de-hash.js";
 import { verificarHash } from "./senha.js";
 import { criarSessao } from "./sessoes.js";
-import { hashDoToken } from "./tokens.js";
+import { apagarPorHash } from "./sessoes.repositorio.js";
+import { FORMATO_DO_TOKEN, hashDoToken } from "./tokens.js";
+import { buscarParaLogin, registrarAcessoSeAtiva, zerarContagemDeErros } from "./usuarios.repositorio.js";
 
 export interface PedidoDeLogin {
   email: string;
@@ -62,6 +69,8 @@ export interface ResultadoDoLogin {
 
 export interface ServicoDeLogin {
   entrar(pedido: PedidoDeLogin): Promise<ResultadoDoLogin>;
+  /** Sai: apaga só a sessão deste cookie. Sempre dá certo (cookie ausente, lixo ou desconhecido: nada a apagar). */
+  sair(cookie: string | undefined): Promise<void>;
 }
 
 export interface DependenciasDoLogin {
@@ -78,20 +87,29 @@ export interface DependenciasDoLogin {
   filaDeTarefas: FilaDeTarefas;
 }
 
-const FORMATO_DO_TOKEN = /^[A-Za-z0-9_-]{43}$/;
-
 export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoDeLogin {
   const { banco, relogio, configuracao, filaDeHash, hashFalso, seguranca, avisos, filaDeTarefas } = dependencias;
   const regras = configuracao.bloqueio;
 
-  /** Registra em `atividade` fora da requisição; sem lugar na fila, o rastro vai para o log de segurança. */
-  function registrarDepois(usuarioId: string, acao: string, ip: string | undefined, requisicaoId: string | undefined) {
-    const aceito = filaDeTarefas.agendar("avisos", () =>
+  /**
+   * Registra em `atividade` pela fila, fora da requisição. Fila cheia: o registro é descartado, com rastro no
+   * log de segurança (`atividade_descartada`). Os `essencial` (o bloqueio: uma linha por bloqueio, só de conta
+   * que existe, no máximo um a cada pausa) são gravados direto nesse caso, porque são a trilha de auditoria.
+   */
+  async function registrarDepois(
+    usuarioId: string,
+    acao: string,
+    ip: string | undefined,
+    requisicaoId: string | undefined,
+    essencial = false,
+  ): Promise<void> {
+    const gravar = () =>
       registrarAtividade(banco, { usuarioId, acao, ip, agora: new Date(relogio.agora()) }).catch(() => {
         seguranca.registrar("atividade_falhou", { usuarioId, requisicaoId });
-      }),
-    );
-    if (!aceito) seguranca.registrar("aviso_descartado", { usuarioId, requisicaoId });
+      });
+    if (filaDeTarefas.agendar("avisos", gravar)) return;
+    seguranca.registrar("atividade_descartada", { usuarioId, requisicaoId });
+    if (essencial) await gravar();
   }
 
   async function entrar(pedido: PedidoDeLogin): Promise<ResultadoDoLogin> {
@@ -100,10 +118,14 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
     const ident = identificadorDoEmail(dependencias.chaveDoEmail, emailNormalizado);
     const comum = { ip: pedido.ip, requisicaoId: pedido.requisicaoId };
 
-    const usuario = await banco.usuario.findUnique({
-      where: { email: emailNormalizado },
-      select: { id: true, nome: true, email: true, papel: true, situacao: true, senhaHash: true, criadoEm: true },
-    });
+    // Fila de hash cheia ou sem fichas: 503 AGORA, antes de tocar no banco (sem reservar tentativa nem criar
+    // linha de e-mail desconhecido). `executar` ainda arbitra a corrida pela última vaga, e então devolve.
+    if (!filaDeHash.haVaga()) {
+      seguranca.registrar("hash_sem_vaga", comum);
+      throw new ErroIndisponivel(1);
+    }
+
+    const usuario = await buscarParaLogin(banco, emailNormalizado);
     // Só quem já tem senha e já entrou um dia (ativo ou desativado) tem hash real; o resto (inexistente,
     // convite pendente) confere contra o hash falso e conta no contador por e-mail.
     const real =
@@ -133,9 +155,9 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
     if (!real || !confere) {
       const bloqueou = reserva.numero >= regras.tentativas;
       if (real) {
-        registrarDepois(real.id, "login_falha", pedido.ip, pedido.requisicaoId);
+        await registrarDepois(real.id, "login_falha", pedido.ip, pedido.requisicaoId);
         if (bloqueou) {
-          registrarDepois(real.id, "conta_bloqueada", pedido.ip, pedido.requisicaoId);
+          await registrarDepois(real.id, "conta_bloqueada", pedido.ip, pedido.requisicaoId, true);
           if (real.situacao === "ativo" && real.nome && real.email) {
             avisos.contaBloqueada({
               usuarioId: real.id,
@@ -153,22 +175,16 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
 
     // Senha certa de conta que existe.
     if (real.situacao === "desativado") {
-      await banco.usuario
-        .update({ where: { id: real.id }, data: { tentativasFalhas: 0, primeiraFalhaEm: null, bloqueadoAte: null } })
-        .catch(() => undefined);
+      await zerarContagemDeErros(banco, real.id).catch(() => undefined);
       seguranca.registrar("login_conta_desativada", { ...comum, ident, usuarioId: real.id });
       throw new ErroContaDesativada();
     }
 
     const resultado = await banco.$transaction(async (tx) => {
-      const travadas = await tx.usuario.updateManyAndReturn({
-        where: { id: real.id, situacao: "ativo" },
-        data: { tentativasFalhas: 0, primeiraFalhaEm: null, bloqueadoAte: null, ultimoAcesso: agora },
-        select: { id: true },
-      });
-      if (travadas.length === 0) return null; // desativada no meio do caminho: nenhuma sessão nasce
+      // Desativada no meio do caminho: nenhuma sessão nasce.
+      if (!(await registrarAcessoSeAtiva(tx, { usuarioId: real.id, agora }))) return null;
       if (pedido.cookieAntigo && FORMATO_DO_TOKEN.test(pedido.cookieAntigo)) {
-        await tx.sessao.deleteMany({ where: { tokenHash: hashDoToken(pedido.cookieAntigo) } });
+        await apagarPorHash(tx, hashDoToken(pedido.cookieAntigo));
       }
       const criada = await criarSessao(tx, {
         usuarioId: real.id,
@@ -200,5 +216,9 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
     };
   }
 
-  return { entrar };
+  async function sair(cookie: string | undefined): Promise<void> {
+    if (cookie && FORMATO_DO_TOKEN.test(cookie)) await apagarPorHash(banco, hashDoToken(cookie));
+  }
+
+  return { entrar, sair };
 }
