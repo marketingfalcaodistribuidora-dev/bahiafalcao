@@ -9,6 +9,7 @@ import type { Configuracao } from "./config/env.js";
 import type { Autenticar } from "./modules/auth/autenticacao.js";
 import { registrarRotasDeAuth } from "./modules/auth/rotas.js";
 import { montarServicosDeAcesso, PRAZO_DO_DESLIGAMENTO_MS, type PecasDeAcesso } from "./modules/auth/servicos.js";
+import { registrarRotasDeMinhaConta } from "./modules/minha-conta/rotas.js";
 import { registrarRotasDeUsuarios } from "./modules/usuarios/rotas.js";
 import { criarProntidao } from "./modules/saude/prontidao.js";
 import { criarLogDeSeguranca } from "./modules/seguranca/seguranca.js";
@@ -110,6 +111,7 @@ export async function montarApp({
       configuracao: configuracao.acesso,
     });
     registrarRotasDeUsuarios(app, { usuarios: servicos.usuarios });
+    registrarRotasDeMinhaConta(app, { minhaConta: servicos.minhaConta, configuracao: configuracao.acesso });
     // UM hook só: o Fastify roda os `onClose` na ordem INVERSA da do registro, então dois hooks
     // fechariam o banco antes de esvaziar as filas. Aqui a ordem é: parar de aceitar, esperar os avisos e
     // registros pendentes (com prazo) e só então fechar o banco.

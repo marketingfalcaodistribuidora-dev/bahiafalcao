@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); a gestão de usuários também (T011); minha conta e os comandos de instalação chegam no resto do bloco C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); a gestão de usuários (T011) e "Minha conta" (T012) também; os comandos de instalação chegam no resto do bloco C.
 
 ## Configuração de acesso (T001)
 
@@ -213,3 +213,25 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 **Excluir (LGPD, CA1.12, CA1.12b):** apaga os links (inclusive o e-mail novo de uma troca pendente) e as sessões, e zera nome, e-mail e hash da senha; o `id` fica e o histórico (`atividade`, que nunca leva nome nem e-mail) segue apontando para ele. Uma varredura de `usuario`, `token`, `sessao` e `atividade` não acha mais nenhum dado da pessoa, e o e-mail liberado pode ser convidado de novo.
 
 **Registro:** `convite_enviado`, `convite_reenviado`, `convite_link_exibido`, `usuario_editado`, `usuario_desativado`, `usuario_reativado`, `usuario_desbloqueado` e `usuario_excluido`, com quem fez, quando, o alvo e o IP, na mesma transação da ação.
+
+## Minha conta (T012)
+
+`api/src/modules/minha-conta/` (`servico.ts`, `minha-conta.repositorio.ts`, `rotas.ts`). Qualquer papel logado entra (o Editor também). Rotas sob `/api/admin`, só JSON, corpo de até 10 KB, entrada estrita (**`papel`, `situacao` e `email` direto são recusados com 400**, CA2.8) e saída com lista fechada de campos.
+
+| Rota | O que faz |
+|---|---|
+| `GET /minha-conta` | a pessoa, o token CSRF da sessão (derivado: pode ser pedido a qualquer momento) e o `emailPendente`, enquanto a troca não foi confirmada |
+| `PUT /minha-conta` | `nome` (vale na hora) e/ou `emailNovo` com `senhaAtual` |
+| `PUT /minha-conta/senha` | `senhaAtual` e `senhaNova`; 204 |
+| `GET /minha-conta/sessoes` | aparelhos: só as próprias sessões, com navegador, sistema, último uso e `atual` |
+| `DELETE /minha-conta/sessoes/{id}` | desconecta uma (a de outra pessoa dá 404, CA3.7); se for a atual, o cookie é limpo |
+| `DELETE /minha-conta/sessoes` | "sair de todos os outros": mantém só a atual |
+| `POST /confirmar-troca-email` | **pública** (só `Origin`): o link vem do e-mail novo, sem sessão; 204 |
+
+**A senha atual (CA3.11, CA5.10).** Pedida para trocar a senha e para trocar o e-mail, passa pela fila de hash e conta nas **mesmas tentativas do login**: a tentativa é reservada antes do hash, errar é **403** `senha_atual_incorreta` (nunca 401, para a tela não mostrar "Você foi desconectado"), e no limite a conta bloqueia: a sexta tentativa, até com a senha certa, é **423** sem calcular hash, e o bloqueio gera a linha de auditoria e o aviso por e-mail, como no login. Um 503 da fila devolve a tentativa. Acertar zera a contagem. Trocar o e-mail **sem** `senhaAtual` é 400 no campo `senhaAtual`.
+
+**Trocar a senha (CA1.13).** As regras da senha nova são conferidas antes de qualquer hash (400 no campo `senhaNova`, sem gastar tentativa). Depois vêm **dois hashes, um depois do outro** (conferir a atual, gerar a nova), nunca aninhados e nunca dentro de transação. Uma transação curta trava a pessoa, grava a senha, mata os links de redefinição pendentes e encerra as **outras** sessões; a atual continua, e o cookie da resposta nunca é o de apagar. O aviso "sua senha foi alterada" sai depois da resposta.
+
+**Trocar o e-mail (CA1.13b a CA1.13d, CA4.7).** Nada muda até a confirmação no endereço **novo**: o pedido grava um link (um só pendente por pessoa; pedir de novo invalida o anterior), manda o link de confirmação ao endereço novo e um aviso ao endereço **antigo** (com o novo mascarado). Se o e-mail já é de outra pessoa, inclusive convidada ou desativada, é 409 no campo `emailNovo`. Conta no teto de e-mails por hora (429, nenhum e-mail sai). **Confirmar:** uma consulta barata valida o link, e uma transação trava a pessoa, consome o link, troca o e-mail, invalida os outros links e **derruba todas as sessões** (a confirmação vem do e-mail, sem sessão própria), e o endereço antigo recebe o aviso da troca. A unicidade vale na confirmação: se alguém recebeu esse e-mail em convite no meio do caminho, é 409 e **nada é gasto**. Link usado, vencido, inexistente, de outro tipo ou fora do formato: 400 `link_invalido`, sempre igual.
+
+**Registro:** `nome_alterado`, `senha_alterada`, `troca_email_pedida` e `troca_email_confirmada`, sem nome, e-mail nem link.

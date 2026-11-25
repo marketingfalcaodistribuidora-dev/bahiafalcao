@@ -29,6 +29,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 
 - Gestão de usuários (`/api/admin/usuarios`): convidar com link só na resposta e e-mail que pode falhar sem derrubar a ação, reenviar, listar (25 por página, situação derivada, sem excluídos), editar, desativar, reativar, desbloquear e excluir (LGPD); só o Administrador; as proteções (a si mesmo, o último Administrador ativo) valem com pedidos ao mesmo tempo pela trava de transação dos administradores; teto de e-mails por hora (T011).
 
+- Minha conta (`/api/admin/minha-conta`): nome, senha (a atual conta nas tentativas do login, 403 e 423), troca de e-mail com confirmação no endereço novo e avisos ao antigo, aparelhos (listar, desconectar, sair de todos os outros) e `POST /confirmar-troca-email` (T012).
+
 ### Corrigido (review-gate do bloco B)
 
 - O desligamento espera as filas de segundo plano antes de fechar o banco (eram dois hooks na ordem inversa).

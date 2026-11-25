@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 11 de 17 (bloco B aprovado)
+- **Progresso:** 12 de 17 (bloco B aprovado)
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -66,7 +66,7 @@ Regras:
   - teste antes: convidar (link na resposta, `convite_link_exibido` em `atividade`, `emailEnviado`, e-mail repetido inclusive de desativado, só ASCII, nome sem quebra de linha), reenviar, listar (25 por página, filtro, "convite expirado" correto depois da limpeza, sem excluídos, página e situação validadas), editar nome e papel, desativar (sessões e links caem) e reativar (apaga as sessões), desbloquear (com e sem link de senha), excluir (EXCLUIR, varredura sem nome nem e-mail em `usuario`, `token`, `sessao` e `atividade`, id fica, e-mail liberado), ações sobre excluído dão 404, proteções (a si mesmo, último Administrador), dois Administradores se desativando ao mesmo tempo, seis desativações simultâneas sem 503, dois convites para o mesmo e-mail, teto de e-mails por hora, Editor com 403;
   - `modules/usuarios/` com a trava de transação (primeiro, antes de qualquer trava de linha), `lock_timeout` de 3 s e tudo por `tx`.
   - Critérios: CA1.7 a CA1.12, CA1.12b, CA1.15, CA2.2 a CA2.4, CA2.7, CA2.10, CA3.2, CA3.8, CA4.1, CA4.4, CA4.9, CA5.6, CA5.11, CA6.1.
-- [ ] T012 Minha conta (também, do review-gate B: trocar a senha apaga as outras sessões e o cookie final da resposta é o da sessão atual, nunca um reemitido que contradiga: teste):
+- [x] T012 Minha conta (feita em 24/11/2026: 24 testes do serviço e 32 das rotas vistos vermelhos antes, passando; a matriz de autorização ganhou as sete rotas; do review-gate B, o cookie da troca de senha nunca vira o de apagar, com teste; trocar a senha apaga as outras sessões e o cookie final da resposta é o da sessão atual, nunca um reemitido que contradiga: teste):
   - teste antes: trocar nome; trocar senha (pede a atual, 403 `senha_atual_incorreta`, erros contam no bloqueio, encerra as outras sessões, invalida outros links, avisa); pedir troca de e-mail (exige a senha atual, ausente é 400, errada é 403, e passa pela fila de hash; nada muda até confirmar; aviso ao antigo no pedido e na confirmação; confirmar apaga os tokens pendentes e derruba todas as sessões da pessoa; e-mail já usado dá 409 mesmo se alguém convidou no meio); aparelhos (listar, desconectar um, sair de todos os outros, id de outra pessoa dá 404); campo extra (`papel`, `situacao`, `email`) recusado; teto de e-mails por hora;
   - `modules/minha-conta/`.
   - Critérios: CA1.13, CA1.13b, CA1.13c, CA1.13d, CA1.14, CA2.8, CA3.7, CA3.11, CA4.7, CA5.10, CA5.11.

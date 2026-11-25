@@ -101,6 +101,32 @@ const MATRIZ: EntradaComEsperado[] = [
     ...(rota as EntradaComEsperado),
     esperado: { anonimo: 401, editor: 403, administrador: 400, desativado: 401, sessao_expirada: 401 },
   })),
+  // Minha conta (T012): qualquer papel logado. Quem passa pelo acesso e chega ao banco (fora do ar nesta
+  // matriz) recebe 503; as que validam antes (corpo vazio, id inválido) respondem 400. A confirmação da troca
+  // de e-mail é pública (só Origin): corpo vazio é 400 para todos.
+  ...[
+    { metodo: "GET", url: "/api/admin/minha-conta", status: 503 },
+    { metodo: "PUT", url: "/api/admin/minha-conta", corpo: {}, status: 400 },
+    { metodo: "PUT", url: "/api/admin/minha-conta/senha", corpo: {}, status: 400 },
+    { metodo: "GET", url: "/api/admin/minha-conta/sessoes", status: 503 },
+    { metodo: "DELETE", url: "/api/admin/minha-conta/sessoes", status: 503 },
+    {
+      metodo: "DELETE",
+      url: "/api/admin/minha-conta/sessoes/:id",
+      urlDeTeste: "/api/admin/minha-conta/sessoes/x",
+      status: 400,
+    },
+  ].map(({ status, ...rota }): EntradaComEsperado => ({
+    ...(rota as Omit<EntradaComEsperado, "esperado">),
+    esperado: { anonimo: 401, editor: status, administrador: status, desativado: 401, sessao_expirada: 401 },
+  })),
+  {
+    metodo: "POST",
+    url: "/api/admin/confirmar-troca-email",
+    esperado: TODOS(400),
+    cabecalhos: { origin: ORIGEM },
+    corpo: {},
+  },
   // Logout (T009): pública (só Origin); sair é sempre possível.
   { metodo: "POST", url: "/api/admin/logout", esperado: TODOS(204), cabecalhos: { origin: ORIGEM } },
 ];
@@ -134,7 +160,12 @@ beforeAll(async () => {
         ),
       // As peças só precisam existir: as rotas da matriz nem chegam ao banco nem ao e-mail.
       acesso: {
-        banco: {} as never,
+        // Um banco "fora do ar": quem passa pelo acesso e chega a consultá-lo recebe 503 (determinístico, sem dados).
+        banco: new Proxy({} as never, {
+          get() {
+            throw new Error("timeout exceeded when trying to connect");
+          },
+        }),
         email: new EmailDeMemoria(),
         filaDeHash: new FilaDeHash({ concorrencia: 1, hashesPorSegundo: 10, relogio }),
         hashFalso: "hash-falso",

@@ -167,6 +167,20 @@ export class ErroContaDesativada extends ErroDeDominio {
   }
 }
 
+/**
+ * A senha ATUAL, pedida para trocar a senha ou o e-mail, está errada: 403, nunca 401 (para a tela não mostrar
+ * "Você foi desconectado"). Conta nas mesmas tentativas do login (CA3.11, CA5.10).
+ */
+export class ErroSenhaAtualIncorreta extends ErroDeDominio {
+  override readonly name = "ErroSenhaAtualIncorreta";
+  readonly codigo = "senha_atual_incorreta";
+  readonly status = 403;
+
+  constructor() {
+    super("A senha atual está incorreta.");
+  }
+}
+
 /** Erros demais seguidos: a conta (ou o e-mail, exista ou não) está em pausa: 423. */
 export class ErroContaBloqueada extends ErroDeDominio {
   override readonly name = "ErroContaBloqueada";

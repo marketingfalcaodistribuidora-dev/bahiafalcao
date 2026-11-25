@@ -9,6 +9,7 @@ import type { EmailSender } from "../email/email.js";
 import { FilaDeTarefas } from "../email/fila-de-tarefas.js";
 import { ligacoesDaAdmin } from "../email/modelos.js";
 import { criarLogDeSeguranca, type LoggerMinimo } from "../seguranca/seguranca.js";
+import { criarServicoDeMinhaConta, type ServicoDeMinhaConta } from "../minha-conta/servico.js";
 import { criarServicoDeUsuarios, type ServicoDeUsuarios } from "../usuarios/servico.js";
 import { criarAvisos } from "./avisos.js";
 import { criarServicoDeCredenciais, type ServicoDeCredenciais } from "./credenciais.js";
@@ -58,6 +59,7 @@ export function montarServicosDeAcesso({
   login: ServicoDeLogin;
   credenciais: ServicoDeCredenciais;
   usuarios: ServicoDeUsuarios;
+  minhaConta: ServicoDeMinhaConta;
   filas: FilasDeTarefas;
 } {
   const seguranca = criarLogDeSeguranca(logger);
@@ -138,10 +140,25 @@ export function montarServicosDeAcesso({
     filaDeEnvio: filas.envio,
   });
 
+  const minhaConta = criarServicoDeMinhaConta({
+    banco: pecas.banco,
+    relogio,
+    configuracao: configuracao.acesso,
+    filaDeHash: pecas.filaDeHash,
+    chaveCsrf: subchaves.csrf,
+    seguranca,
+    avisos,
+    email: pecas.email,
+    ligacoes: ligacoesDaAdmin(configuracao.acesso.urlDaAdmin),
+    filaDeEnvio: filas.envio,
+    filaDoBanco: filas.banco,
+  });
+
   return {
     login,
     credenciais,
     usuarios,
+    minhaConta,
     filas: {
       ...filas,
       fechar: () => {
