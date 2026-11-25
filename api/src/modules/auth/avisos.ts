@@ -1,0 +1,76 @@
+// Avisos por e-mail (spec 002, T009; RN19, RN24; CA7.10): saem SEMPRE depois da resposta, pela fila de
+// tarefas (faixa "avisos"), e uma falha de envio nunca vira erro de quem fez a ação. Fila cheia (ou
+// fechada no desligamento): o aviso é descartado, e então fica o rastro em `atividade`
+// (`aviso_descartado`) e no log de segurança, que é o que dá para saber depois (D33). Nada aqui guarda
+// ou loga o endereço de e-mail, o link ou o texto da mensagem.
+import type { ConfiguracaoDeAcesso } from "../../config/env.js";
+import type { PrismaClient } from "../../generated/prisma/client.js";
+import type { Relogio } from "../../shared/relogio.js";
+import { registrarAtividade } from "../atividades/atividades.js";
+import type { EmailSender } from "../email/email.js";
+import type { FilaDeTarefas } from "../email/fila-de-tarefas.js";
+import { emailDeContaBloqueada, type ligacoesDaAdmin } from "../email/modelos.js";
+import type { LogDeSeguranca } from "../seguranca/seguranca.js";
+
+export interface Avisos {
+  /** "Sua conta foi bloqueada", uma vez por bloqueio, para quem tem conta. */
+  contaBloqueada(quem: { usuarioId: string; nome: string; email: string; ip?: string; requisicaoId?: string }): void;
+}
+
+export function criarAvisos({
+  banco,
+  email,
+  fila,
+  ligacoes,
+  configuracao,
+  relogio,
+  seguranca,
+}: {
+  banco: PrismaClient;
+  email: EmailSender;
+  fila: FilaDeTarefas;
+  ligacoes: ReturnType<typeof ligacoesDaAdmin>;
+  configuracao: ConfiguracaoDeAcesso;
+  relogio: Relogio;
+  seguranca: LogDeSeguranca;
+}): Avisos {
+  /** Agenda o envio; se a fila descartou, deixa o rastro. Nunca lança. */
+  function agendarAviso(
+    tipo: string,
+    destino: { usuarioId: string; ip: string | undefined; requisicaoId: string | undefined },
+    montar: () => { para: string; assunto: string; texto: string },
+  ): void {
+    const aceito = fila.agendar("avisos", async () => {
+      try {
+        await email.enviar(montar());
+        seguranca.registrar("email_enviado", { usuarioId: destino.usuarioId, requisicaoId: destino.requisicaoId });
+      } catch {
+        seguranca.registrar("email_falhou", { usuarioId: destino.usuarioId, requisicaoId: destino.requisicaoId });
+      }
+    });
+    if (aceito) return;
+    seguranca.registrar("aviso_descartado", { usuarioId: destino.usuarioId, requisicaoId: destino.requisicaoId });
+    registrarAtividade(banco, {
+      usuarioId: destino.usuarioId,
+      acao: "aviso_descartado",
+      resumo: { aviso: tipo },
+      ip: destino.ip,
+      agora: new Date(relogio.agora()),
+    }).catch(() => {
+      seguranca.registrar("atividade_falhou", { usuarioId: destino.usuarioId });
+    });
+  }
+
+  return {
+    contaBloqueada({ usuarioId, nome, email: para, ip, requisicaoId }) {
+      agendarAviso("conta_bloqueada", { usuarioId, ip, requisicaoId }, () => ({
+        para,
+        ...emailDeContaBloqueada({
+          nome,
+          minutosDePausa: configuracao.bloqueio.pausaMin,
+          linkEsqueci: ligacoes.esqueciSenha(),
+        }),
+      }));
+    },
+  };
+}

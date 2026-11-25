@@ -117,6 +117,39 @@ export class ErroTipoNaoSuportado extends ErroDeDominio {
   }
 }
 
+/** E-mail ou senha errados (a mesma resposta para e-mail que não existe, convite pendente, etc.): 401. */
+export class ErroCredenciaisInvalidas extends ErroDeDominio {
+  override readonly name = "ErroCredenciaisInvalidas";
+  readonly codigo = "credenciais_invalidas";
+  readonly status = 401;
+
+  constructor() {
+    super("E-mail ou senha incorretos.");
+  }
+}
+
+/** Senha certa, mas a conta está desativada: 403 (só aparece DEPOIS de a senha estar certa, RN12). */
+export class ErroContaDesativada extends ErroDeDominio {
+  override readonly name = "ErroContaDesativada";
+  readonly codigo = "conta_desativada";
+  readonly status = 403;
+
+  constructor() {
+    super("Esta conta está desativada. Fale com um administrador.");
+  }
+}
+
+/** Erros demais seguidos: a conta (ou o e-mail, exista ou não) está em pausa: 423. */
+export class ErroContaBloqueada extends ErroDeDominio {
+  override readonly name = "ErroContaBloqueada";
+  readonly codigo = "conta_bloqueada";
+  readonly status = 423;
+
+  constructor() {
+    super("Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.");
+  }
+}
+
 /** Requisições demais do mesmo cliente em pouco tempo: 429 (com Retry-After). */
 export class ErroMuitasRequisicoes extends ErroDeDominio {
   override readonly name = "ErroMuitasRequisicoes";
