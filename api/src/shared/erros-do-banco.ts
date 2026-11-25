@@ -26,8 +26,11 @@ const MENSAGEM_DO_CAMPO = "Já existe um registro com este valor.";
 const CODIGOS_DO_PRISMA = new Set(["P1001", "P1002", "P1008", "P1017", "P2037"]);
 /** Tipos de erro do adaptador do PostgreSQL para o mesmo. */
 const TIPOS_DO_ADAPTADOR = new Set(["DatabaseNotReachable", "ConnectionClosed", "SocketTimeout", "TooManyConnections"]);
-/** Códigos do PostgreSQL: consulta cortada por tempo, banco desligando ou reiniciando, banco cheio. */
-const CODIGOS_DO_POSTGRES = new Set(["57014", "57P01", "57P02", "57P03", "53300"]);
+/**
+ * Códigos do PostgreSQL: consulta cortada por tempo, banco desligando ou reiniciando, banco cheio,
+ * deadlock (40P01) e trava não obtida no prazo do `lock_timeout` (55P03): passageiros, tente de novo.
+ */
+const CODIGOS_DO_POSTGRES = new Set(["57014", "57P01", "57P02", "57P03", "53300", "40P01", "55P03"]);
 /** A classe 08 do PostgreSQL é de falha na conexão. */
 const CLASSE_DE_CONEXAO = "08";
 /** Mensagens do pg (fora do Prisma): pool sem conexão livre e conexão que caiu. */

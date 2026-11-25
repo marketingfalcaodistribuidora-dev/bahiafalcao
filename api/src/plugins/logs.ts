@@ -4,13 +4,16 @@
 //   encontrada (404), vai o caminho SEM query string.
 //   Nada de cabeçalhos, corpo, cookie ou set-cookie.
 // - O que a própria API registra passa por um mascarador que percorre o objeto em qualquer
-//   profundidade e esconde as chaves de senha, token, cookie e authorization. (O "redact" do pino
+//   profundidade e esconde as chaves sensíveis (ver CHAVE_SENSIVEL). (O "redact" do pino
 //   não serve: ele não casa parte do nome e cada "*." cobre um nível só.)
 import type { FastifyServerOptions } from "fastify";
 import type { DestinationStream } from "pino";
 import type { NivelDoLog } from "../config/env.js";
 
-const CHAVE_SENSIVEL = /senha|token|authorization|cookie/i;
+// Senha, token, cookie e cabeçalho de autorização (Fase 0) e, desde a Fase 1: link (de convite e de
+// senha), e-mail, CSRF, hash, segredo e chave de API. Campos seguros de identificação usam outros
+// nomes (`ident`, `usuarioId`, `ip`, `evento`).
+const CHAVE_SENSIVEL = /senha|token|authorization|cookie|link|email|csrf|hash|segredo|apikey|auth/i;
 const ESCONDIDO = "[ESCONDIDO]";
 
 const ehObjetoSimples = (valor: object) => {

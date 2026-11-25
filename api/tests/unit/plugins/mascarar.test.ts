@@ -13,6 +13,31 @@ describe("mascarar", () => {
     });
   });
 
+  it.each([
+    "link",
+    "linkDoConvite",
+    "email",
+    "novoEmail",
+    "csrf",
+    "csrfToken",
+    "x-csrf-token",
+    "senhaHash",
+    "hash",
+    "tokenHash",
+    "segredo",
+    "apiKey",
+    "resendApiKey",
+    "mailpitAuth",
+  ])("esconde a chave %s (link, e-mail, CSRF, hash, segredo e chave de API nunca vão para o log)", (chave) => {
+    expect(mascarar({ [chave]: "valor-secreto", outro: "ok" })).toEqual({ [chave]: "[ESCONDIDO]", outro: "ok" });
+  });
+
+  it("não esconde campos de identificação que são seguros (id, ip, evento, ident)", () => {
+    const registro = { evento: "login_falhou", ip: "203.0.113.7", usuarioId: "u1", ident: "ab12", requisicaoId: "r1" };
+
+    expect(mascarar(registro)).toEqual(registro);
+  });
+
   it("reconhece as chaves sem diferenciar maiúsculas (Authorization, Set-Cookie)", () => {
     expect(mascarar({ Authorization: "Bearer x", "Set-Cookie": "a=b" })).toEqual({
       Authorization: "[ESCONDIDO]",

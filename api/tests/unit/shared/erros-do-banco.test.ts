@@ -14,6 +14,15 @@ const erroDoPrisma = (code: string, meta?: Record<string, unknown>) =>
   });
 
 describe("traduzirErroDoBanco", () => {
+  it.each([
+    ["40P01", "deadlock detectado"],
+    ["55P03", "trava não obtida no prazo (lock_timeout)"],
+  ])("transforma %s (%s) em ErroIndisponivel: tente de novo", (originalCode) => {
+    const meta = { driverAdapterError: { cause: { originalCode, kind: "postgres" } } };
+
+    expect(traduzirErroDoBanco(erroDoPrisma("P2010", meta))).toBeInstanceOf(ErroIndisponivel);
+  });
+
   it("transforma P2002 (valor repetido) em ErroDeConflito, apontando os campos", () => {
     const traduzido = traduzirErroDoBanco(erroDoPrisma("P2002", { target: ["email"] }));
 
