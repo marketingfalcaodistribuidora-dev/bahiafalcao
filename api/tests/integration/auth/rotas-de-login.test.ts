@@ -12,7 +12,7 @@ import { EmailDeMemoria } from "../../../src/modules/email/memoria.js";
 import { criarBanco, type Banco } from "../../../src/shared/banco.js";
 import { configuracaoDeTeste } from "../../unit/app/apoio-app.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
-import { criarUsuarioNoBanco } from "../../apoio/fabricas.js";
+import { AGORA_DE_TESTE, criarUsuarioNoBanco } from "../../apoio/fabricas.js";
 import { Writable } from "node:stream";
 
 const SENHA = "Cavalo-Azul-7Lua";
@@ -38,7 +38,7 @@ async function subirApp(limiteAcessoPorIp = 1000) {
   };
   linhasDoLog = [];
   email = new EmailDeMemoria();
-  const relogio = { agora: () => Date.now() };
+  const relogio = { agora: () => AGORA_DE_TESTE.getTime() };
   const novo = await montarApp({
     configuracao,
     destinoDoLog: new Writable({
@@ -137,7 +137,7 @@ describe("POST /api/admin/login (CA1.3, CA7.6)", () => {
 
     const { linha } = cookieDa(await entrar({ email: usuario.email, senha: SENHA, manterConectado: true }));
 
-    expect(linha).toMatch(/Max-Age=259\d{4}/);
+    expect(linha).toContain(`Max-Age=${String(30 * 24 * 3600)}`);
   });
 
   it("a resposta não é guardada em cache", async () => {

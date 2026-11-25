@@ -4,7 +4,7 @@
 // hash, sessão nova, zerar a contagem, aviso depois da resposta e atividade sem dado pessoal.
 import { Writable } from "node:stream";
 import pino from "pino";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { configuracaoDeTeste } from "../../unit/app/apoio-app.js";
 import { criarAvisos } from "../../../src/modules/auth/avisos.js";
 import { FilaDeHash } from "../../../src/modules/auth/fila-de-hash.js";
@@ -451,11 +451,17 @@ describe("aviso e registro do bloqueio (CA7.7, CA7.10)", () => {
   it("o login não espera o e-mail: responde com o envio ainda pendente", async () => {
     const usuario = await pessoa();
     let liberar!: () => void;
+    let comecou!: () => void;
+    const envioComecou = new Promise<void>((resolver) => {
+      comecou = resolver;
+    });
     const lento: EmailSender = {
-      enviar: () =>
-        new Promise<void>((resolver) => {
+      enviar: () => {
+        comecou();
+        return new Promise<void>((resolver) => {
           liberar = resolver;
-        }),
+        });
+      },
     };
     montar({ email: lento });
     for (let i = 0; i < 4; i++) await falhaDe(entrar(usuario.email ?? "", "errada"));
@@ -463,7 +469,8 @@ describe("aviso e registro do bloqueio (CA7.7, CA7.10)", () => {
     const quinta = await falhaDe(entrar(usuario.email ?? "", "errada"));
 
     expect(quinta).toBeInstanceOf(ErroCredenciaisInvalidas);
-    await vi_esperarPorEnvio(() => typeof liberar === "function");
+    // O envio só começa DEPOIS da resposta (a quinta tentativa já voltou com o erro).
+    await envioComecou;
     liberar();
     await filaDeTarefas.esvaziar(5000);
   });
@@ -537,7 +544,66 @@ describe("sessões do login (CA4.6, CA4.10, CA7.5)", () => {
     expect(lixo.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
-  it("login ao mesmo tempo da desativação: nenhuma sessão sobra, nem depois de reativar (20 rodadas)", async () => {
+  it("CA4.10, na ordem forçada: a desativação ainda NÃO confirmada trava o login, que reavalia a situação e não cria sessão", async () => {
+    const usuario = await pessoa();
+    // Segura o login DENTRO do hash, depois da reserva da tentativa, até o teste mandar seguir.
+    let entrouNoHash!: () => void;
+    const noHash = new Promise<void>((resolver) => {
+      entrouNoHash = resolver;
+    });
+    let seguir!: () => void;
+    const portao = new Promise<void>((resolver) => {
+      seguir = resolver;
+    });
+    class FilaQueSegura extends FilaDeHash {
+      override async executar<T>(tarefa: () => Promise<T>): Promise<T> {
+        entrouNoHash();
+        await portao;
+        return super.executar(tarefa);
+      }
+    }
+    montar({ filaDeHash: new FilaQueSegura({ concorrencia: 1, hashesPorSegundo: 100, relogio }) });
+    const login = falhaDe(entrar(usuario.email ?? "", SENHA));
+    await noHash;
+
+    // Abre a desativação e a deixa pendurada, com a linha da pessoa travada.
+    let travada!: () => void;
+    const linhaTravada = new Promise<void>((resolver) => {
+      travada = resolver;
+    });
+    let confirmar!: () => void;
+    const aConfirmar = new Promise<void>((resolver) => {
+      confirmar = resolver;
+    });
+    const desativacao = prisma().$transaction(async (tx) => {
+      await tx.usuario.update({ where: { id: usuario.id }, data: { situacao: "desativado" } });
+      travada();
+      await aConfirmar;
+      await tx.sessao.deleteMany({ where: { usuarioId: usuario.id } });
+    });
+    await linhaTravada;
+
+    // O login segue: o hash confere e o UPDATE de sucesso tem de ESPERAR a desativação. Só confirmamos
+    // quando o banco mostra alguém esperando uma trava.
+    seguir();
+    await vi.waitFor(async () => {
+      const [linha] = await prisma().$queryRaw<{ esperando: bigint }[]>`
+        SELECT count(*) AS esperando FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      expect(Number(linha?.esperando ?? 0)).toBeGreaterThanOrEqual(1);
+    });
+    confirmar();
+    await desativacao;
+    const erro = await login;
+
+    expect(erro).toBeInstanceOf(ErroContaDesativada);
+    expect(await prisma().sessao.count({ where: { usuarioId: usuario.id } })).toBe(0);
+    // Reativar não ressuscita nada.
+    await prisma().usuario.update({ where: { id: usuario.id }, data: { situacao: "ativo" } });
+    expect(await prisma().sessao.count({ where: { usuarioId: usuario.id } })).toBe(0);
+  });
+
+  it("login ao mesmo tempo da desativação: nenhuma sessão sobra, nem depois de reativar (20 rodadas, como reforço do teste de ordem forçada)", async () => {
     for (let rodada = 0; rodada < 20; rodada++) {
       const usuario = await pessoa();
       const desativar = prisma().$transaction(async (tx) => {
@@ -552,9 +618,3 @@ describe("sessões do login (CA4.6, CA4.10, CA7.5)", () => {
     }
   }, 60_000);
 });
-
-/** Espera, sem timer fixo longo, até a condição valer (o envio entrar em andamento). */
-async function vi_esperarPorEnvio(condicao: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !condicao(); i++) await new Promise((resolver) => setImmediate(resolver));
-  expect(condicao()).toBe(true);
-}

@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B quase pronto (T006 a T009: sessões, CSRF, autenticação, login e logout), falta o review-gate. As rotas (login, convite, usuários) chegam nos blocos B e C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto (T006 a T009: sessões, CSRF, autenticação, login e logout), com o review-gate corrigido (veja "Correções do review-gate do bloco B", no fim). As rotas (login, convite, usuários) chegam nos blocos B e C.
 
 ## Configuração de acesso (T001)
 
@@ -61,7 +61,7 @@ Migration `20261124200000_usuarios_e_sessoes` (com rollback documentado): `usuar
 - **Defesas do envio:** tempo limite de 5 s, sem seguir redirecionamento, corpo da resposta sempre solto (o socket volta ao pool) e erro de mensagem fixa, que nunca repete chave, endereço nem texto.
 - **Modelos de texto puro** (`modelos.ts`): convite, redefinição, confirmação da troca, aviso de senha alterada, de conta bloqueada e os dois avisos ao endereço antigo da troca. O nome da pessoa só vai no corpo (nunca no assunto), em uma linha e sem caracteres de controle ou de formatação. O token vai no fragmento do link (`#token=`), que não chega a servidor, log nem cabeçalho `Referer`. Nos avisos ao endereço antigo o e-mail novo aparece mascarado (`n***@exemplo.com`), para o dono do endereço antigo reconhecer a troca sem que o aviso entregue o endereço novo (D34).
 - **`FilaDeTarefas`:** e-mails e avisos saem **fora da requisição**. Duas faixas (avisos de segurança e "esqueci a senha") com vez alternada, para uma enxurrada de pedidos de senha nunca segurar um aviso de segurança. Cada faixa tem tamanho máximo; cheia, descarta e o descarte vai ao log amostrado (uma linha por intervalo, com a contagem). Uma tarefa que falha, ou um callback de log que falha, não derruba a fila nem o processo. `fechar` e `esvaziar(prazo)` servem ao desligamento.
-- **O que fica para a T009**, quando a fila é ligada ao servidor: as duas instâncias (tarefas de banco com concorrência 2 e envio com 5), os tamanhos 100 e 20, o `emailEnviado` no log e a gravação em `atividade` do aviso de segurança descartado.
+- **Ligada ao servidor na T009** (`modules/auth/servicos.ts`): as duas instâncias (tarefas de banco com concorrência 2 e envio com 5), os tamanhos 100 e 20, o registro do envio no log de segurança e a gravação em `atividade` do aviso descartado.
 
 ## Sessões (T006)
 
@@ -129,3 +129,37 @@ Quem não tem acesso não gasta a leitura do corpo, e as respostas 401 e 403 sae
 **Log de segurança (RN27):** um logger filho com `canal: "seguranca"`, só com uma lista permitida de campos (evento, IP, id da requisição, id da pessoa e `ident`, um HMAC do e-mail). O mascarador de log passou a esconder também `link`, `email`, `csrf`, `hash`, `segredo`, `apikey` e `auth`. Os erros `40P01` (deadlock) e `55P03` (`lock_timeout`) do PostgreSQL viram 503.
 
 **Filas de segundo plano** (`servicos.ts`): uma para tarefas que usam o banco (concorrência 2, porque o pool de administração tem 5 conexões) e outra para envio de e-mail (concorrência 5); cada uma com duas faixas (avisos e convites, até 100; "esqueci a senha", até 20). No desligamento a API para de aceitar tarefas e espera até 5 s as pendentes, antes de fechar o banco.
+
+## Correções do review-gate do bloco B
+
+Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, backend e qualidade reprovaram (um Alto cada). Tudo o que era Alto ou Médio foi corrigido, com teste antes, em quatro commits.
+
+**Desligamento (Alto).** O Fastify roda os hooks `onClose` na ordem **inversa** da do registro, então o hook que fechava o banco rodava antes do que esvaziava as filas, e os registros de atividade e os avisos pendentes falhavam em silêncio no desligamento normal. Agora é **um hook só**: para de aceitar tarefas, espera as filas (prazo de 5 s) e só então fecha o banco. Teste de integração: um registro agendado e ainda em andamento ao desligar é gravado.
+
+**503 do login sem custo.** `FilaDeHash.haVaga()` é uma pergunta barata (sem gastar ficha nem permissão): o login a faz antes de tocar no banco. Fila cheia ou sem fichas responde 503 **sem** ler o banco, reservar tentativa nem criar linha de e-mail desconhecido (antes, um 503 custava 3 idas ao banco e deixava linhas em `tentativa_desconhecida`, tabela que só será limpa na T015). Se a corrida pela última vaga fizer o 503 sair depois da reserva, a devolução apaga a linha que nasceu com a tentativa.
+
+**Auditoria sob fila cheia.** O registro `login_falha` em `atividade` é *best-effort* (fila do banco cheia: descartado, com o evento `atividade_descartada` no log de segurança). O registro `conta_bloqueada`, que é a trilha de auditoria (uma linha por bloqueio, só de conta que existe, no máximo um a cada pausa), é gravado **direto** quando a fila está cheia. O rastro de um aviso descartado também passa pela fila do banco, nunca direto no pool de 5 conexões. Decisão registrada em D33.
+
+**Camadas.** O acesso a dados do login foi para `usuarios.repositorio.ts` e `sessoes.repositorio.ts`; o serviço de login ganhou `sair(cookie)` e a rota de logout não fala mais com o Prisma. `POST /logout` recusa corpo com campo desconhecido. O serviço de segurança não importa Fastify (interface mínima de logger).
+
+**Limite por IP.** A chave do limite (geral e do login) usa o prefixo **/64** para IPv6: quem tem um bloco inteiro troca de endereço a cada pedido e, pelo endereço completo, contornaria o limite. IPv4 mapeado em IPv6 vale como IPv4.
+
+**Log de segurança.** Origem ou token CSRF recusados (`csrf_invalido`) e papel que não alcança a rota (`acesso_negado`) passam a ser registrados com IP, requisição e pessoa, nunca com a `Origin`, o token ou o cookie.
+
+**Cookie do "Manter conectado".** Quando a sessão é renovada (no máximo uma vez por minuto), o cookie é reemitido com o `Max-Age` que resta (perto do teto de 90 dias, o que resta até o teto). Antes o navegador o descartava 30 dias depois do login, mesmo para quem usa todo dia (contra o CA1.4).
+
+**Pool de administração.** `lock_timeout` de 3 s: quem espera uma trava de linha (login, desativação) desiste em vez de segurar uma das 5 conexões; o erro `55P03` (assim como o `40P01`, deadlock) vira 503.
+
+### Riscos aceitos e registrados
+
+- **Janela fixa do bloqueio.** A contagem de 15 minutos ancora na primeira falha: na virada de uma janela para a outra cabem até 8 palpites em 15 minutos, contra os 5 do texto. A pausa de 15 minutos e o limite por IP continuam valendo.
+- **Bloqueio como canal de e-mail e de negação de serviço** a uma conta (cada bloqueio manda um aviso à vítima, no máximo um a cada pausa): é o risco já aceito no STRIDE.
+- **`atividade` best-effort** para a falha comum de login sob fila cheia (acima).
+- **Último uso no `preParsing`.** A escrita do "último uso" parte da autenticação, não depois da resposta; é no máximo uma por minuto por sessão e só ocupa uma conexão do pool por alguns milissegundos.
+- **O 401 de sessão expirada não limpa o cookie** no navegador (higiene, sem efeito de segurança).
+
+### Para a T014, T015 e T016
+
+- **T014:** a matriz já tem login e logout com os cinco papéis; falta completar as 20 rotas e o teste "papel certo, sem CSRF" para elas.
+- **T015 (bloqueante antes de qualquer merge):** a tabela `tentativa_desconhecida` só é limpa na limpeza periódica; o teto de 200 mil linhas e o alerta `tentativas_desconhecidas_acima_do_limite` também são dela.
+- **T016:** o 503 com 50 logins simultâneos, medido com 1, 2 e todas as CPUs (a meta é menos de 100 ms), com `concorrenciaDeHash` calculada para essas CPUs; a contagem de linhas de `tentativa_desconhecida` depois de uma rajada de 503 (deve ser zero novas); o `EXPLAIN` da autenticação com carga concorrente; e o p95 de uma rota pública enquanto o login satura os hashes, com `UV_THREADPOOL_SIZE` 4 contra 8.

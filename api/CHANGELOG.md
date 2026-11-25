@@ -12,7 +12,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - Tokens de convite, redefinição e troca de e-mail: 256 bits, só o SHA-256 no banco, uso único atômico.
 - E-mail por `fetch` (Resend e Mailpit), modelos de texto puro e fila de tarefas em duas faixas.
 
-### Adicionado (bloco B: T006)
+### Adicionado (bloco B: T006 a T009)
 
 - Sessões: token opaco de 256 bits no cookie `__Host-sessao`, validade de 8 h (30 dias no "Manter conectado") com teto de 90 dias, último uso a cada minuto, revogar uma, as outras ou todas, e a lista de aparelhos de uma lista fechada de navegador e sistema.
 - Migration `20261124210000_invariantes_de_acesso`: `expira_em <= limite_em`, `expira_em > criado_em` do token, tentativas não negativas e um só link de troca de e-mail pendente por pessoa.
@@ -22,6 +22,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - Autenticação por sessão no plugin `acesso`: 401 `nao_autenticado` ou `sessao_expirada`, 403 `sem_permissao`, `Origin` e CSRF na escrita, na ordem 401 → 403 papel → 403 origem e token → 400 corpo; uma consulta só por requisição (T008).
 
 - Login e logout (`POST /api/admin/login` e `/logout`): bloqueio com a tentativa reservada antes do hash (também para e-mail que não existe), hash falso, sessão nova, cookie `__Host-sessao`, registro em `atividade` e log de segurança separado; o mascarador de log cobre link, e-mail, CSRF, hash e segredo (T009).
+
+### Corrigido (review-gate do bloco B)
+
+- O desligamento espera as filas de segundo plano antes de fechar o banco (eram dois hooks na ordem inversa).
+- O 503 do login sai antes de tocar no banco (`FilaDeHash.haVaga()`), sem reservar tentativa nem deixar linha de e-mail desconhecido.
+- `conta_bloqueada` em `atividade` é gravado mesmo com a fila cheia; o aviso descartado é rastreado pela fila do banco.
+- O limite por IP usa o prefixo /64 do IPv6; CSRF recusado e acesso negado vão para o log de segurança.
+- O cookie do "Manter conectado" é reemitido quando a sessão é renovada; o pool de administração tem `lock_timeout` de 3 s.
+- Camadas: repositório de usuários, `sair()` no serviço, `logout` com corpo estrito.
 
 ### Corrigido (review-gate do bloco A)
 
