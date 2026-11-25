@@ -31,6 +31,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - O limite por IP usa o prefixo /64 do IPv6; CSRF recusado e acesso negado vão para o log de segurança.
 - O cookie do "Manter conectado" é reemitido quando a sessão é renovada; o pool de administração tem `lock_timeout` de 3 s.
 - Camadas: repositório de usuários, `sair()` no serviço, `logout` com corpo estrito.
+- A vaga na fila de hash é reservada de forma síncrona antes de tocar no banco (`reservarVaga`): numa rajada, o 503 sai sem nenhuma ida ao banco. A devolução só desfaz o bloqueio da própria reserva e a linha de e-mail desconhecido some em corrida.
+- IPv4 mapeado em hexadecimal vale como IPv4 no limite por IP; o desligamento registra pendências; a concorrência de hash usa `availableParallelism`.
 
 ### Corrigido (review-gate do bloco A)
 

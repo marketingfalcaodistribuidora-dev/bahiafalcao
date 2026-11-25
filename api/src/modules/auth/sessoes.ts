@@ -212,6 +212,8 @@ export async function tocarSessao(
     configuracao,
     limiteEm: sessao.limiteEm,
   });
+  // ATENÇÃO: `aoRenovar` precisa ficar ANTES de qualquer `await`. O chamador lê a renovação de forma síncrona
+  // para reemitir o cookie; com um `await` antes, o cookie do "Manter conectado" deixaria de ser renovado.
   aoRenovar?.(expiraEm);
   try {
     await atualizarUso(cliente, { id: sessao.id, ultimoUso: agora, expiraEm });

@@ -61,13 +61,26 @@ export function montarServicosDeAcesso({
   const aoFalhar = () => {
     seguranca.registrar("email_falhou");
   };
-  const aoDescartar = (faixa: string, quantidade: number) => {
-    seguranca.registrar("fila_cheia", { faixa, quantidade });
+  // Cada fila diz o seu nome no alerta: faltar e-mail e faltar registro de auditoria são problemas diferentes.
+  const aoDescartarDa = (fila: string) => (faixa: string, quantidade: number) => {
+    seguranca.registrar("fila_cheia", { fila, faixa, quantidade });
   };
   const maximoPorFaixa = { avisos: 100, esqueci: 20 };
   const filas: Pick<FilasDeTarefas, "banco" | "envio"> = {
-    banco: new FilaDeTarefas({ concorrencia: 2, maximoPorFaixa, relogio: agora, aoFalhar, aoDescartar }),
-    envio: new FilaDeTarefas({ concorrencia: 5, maximoPorFaixa, relogio: agora, aoFalhar, aoDescartar }),
+    banco: new FilaDeTarefas({
+      concorrencia: 2,
+      maximoPorFaixa,
+      relogio: agora,
+      aoFalhar,
+      aoDescartar: aoDescartarDa("banco"),
+    }),
+    envio: new FilaDeTarefas({
+      concorrencia: 5,
+      maximoPorFaixa,
+      relogio: agora,
+      aoFalhar,
+      aoDescartar: aoDescartarDa("envio"),
+    }),
   };
 
   const avisos = criarAvisos({

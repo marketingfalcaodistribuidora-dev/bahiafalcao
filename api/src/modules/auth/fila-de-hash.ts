@@ -38,6 +38,7 @@ export class FilaDeHash {
   private emExecucao = 0;
   private readonly esperando: Espera[] = [];
   private fichas: number;
+  private reservadas = 0;
   private ultimaReposicao: number;
   private readonly maximoNaFila: number;
   private readonly esperaMaximaMs: number;
@@ -50,18 +51,36 @@ export class FilaDeHash {
   }
 
   /**
-   * Há vaga agora? Pergunta barata, SEM gastar ficha nem permissão: o login a faz antes de tocar no
-   * banco, para o 503 sair sem custo (e sem reservar tentativa nem criar linha de e-mail desconhecido).
-   * `executar` continua sendo o árbitro (outra requisição pode pegar a última vaga no meio).
+   * Há vaga agora? Pergunta barata, SEM gastar ficha nem permissão. As vagas já reservadas (e ainda não
+   * usadas) contam como ocupadas: é isso que faz uma rajada de pedidos simultâneos ser recusada na porta.
    */
   haVaga(): boolean {
     this.reporFichas();
-    if (this.fichas < 1) return false;
-    return this.emExecucao < this.opcoes.concorrencia || this.esperando.length < this.maximoNaFila;
+    if (this.fichas - this.reservadas < 1) return false;
+    return this.emExecucao + this.esperando.length + this.reservadas < this.opcoes.concorrencia + this.maximoNaFila;
+  }
+
+  /**
+   * Reserva uma vaga de forma SÍNCRONA (antes de qualquer `await`) e devolve o bilhete que a libera, ou
+   * `null` se não há. O login a pede antes de tocar no banco: dos 50 pedidos simultâneos, só os que cabem
+   * ganham bilhete e os outros recebem 503 sem custo (nem uma ida ao banco). O bilhete é entregue a
+   * `executar`, que o consome; quem desiste antes (423, erro) chama o bilhete. Liberar duas vezes é inofensivo.
+   */
+  reservarVaga(): (() => void) | null {
+    if (!this.haVaga()) return null;
+    this.reservadas += 1;
+    let liberada = false;
+    return () => {
+      if (liberada) return;
+      liberada = true;
+      this.reservadas -= 1;
+    };
   }
 
   /** Roda a tarefa (um hash) quando houver permissão. Sem vaga, sem prazo ou sem ficha: 503. */
-  async executar<T>(tarefa: () => Promise<T>): Promise<T> {
+  async executar<T>(tarefa: () => Promise<T>, bilhete?: () => void): Promise<T> {
+    // Daqui em diante a vaga é a de verdade (permissão ou lugar na fila), e não mais a reserva.
+    bilhete?.();
     this.reporFichas();
     if (this.fichas < 1) throw new ErroIndisponivel(RETRY_AFTER_SEGUNDOS);
     const haPermissao = this.emExecucao < this.opcoes.concorrencia;

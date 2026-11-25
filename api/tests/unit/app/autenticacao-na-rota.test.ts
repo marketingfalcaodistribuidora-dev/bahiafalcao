@@ -374,14 +374,12 @@ describe("o que fica no log de segurança (RN27, review B)", () => {
 });
 
 describe("cookie do 'Manter conectado' acompanha a renovação (CA1.4, review B)", () => {
+  const AGORA_FIXA = new Date("2026-11-24T12:00:00Z");
+  const EM_30_DIAS = new Date(AGORA_FIXA.getTime() + 30 * 24 * 3600 * 1000);
   const renovada = (lembrar: boolean, renovacao: boolean): Autenticacao => ({
     ...sessaoDe("s-lembra", "admin"),
-    sessao: {
-      ...sessaoDe("s-lembra", "admin").sessao,
-      lembrar,
-      expiraEm: new Date(Date.now() + 30 * 24 * 3600 * 1000),
-    },
-    ...(renovacao && { renovacao: { expiraEm: new Date(Date.now() + 30 * 24 * 3600 * 1000), agora: new Date() } }),
+    sessao: { ...sessaoDe("s-lembra", "admin").sessao, lembrar, expiraEm: EM_30_DIAS },
+    ...(renovacao && { renovacao: { expiraEm: EM_30_DIAS, agora: AGORA_FIXA } }),
   });
 
   it("sessão lembrada que acabou de ser renovada: reemite o cookie com o Max-Age que resta", async () => {
@@ -392,7 +390,7 @@ describe("cookie do 'Manter conectado' acompanha a renovação (CA1.4, review B)
 
     const cookie = String(resposta.headers["set-cookie"]);
     expect(cookie).toMatch(/__Host-sessao=token-admin/);
-    expect(cookie).toMatch(/Max-Age=259\d{4}/);
+    expect(cookie).toContain(`Max-Age=${String(30 * 24 * 3600)}`);
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/Secure/i);
     expect(cookie).toMatch(/SameSite=Lax/i);

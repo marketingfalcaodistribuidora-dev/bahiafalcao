@@ -40,6 +40,11 @@ export function chaveDoIp(ip: string): string {
   if (mapeado?.[1]) return mapeado[1];
   const grupos = gruposDoIpv6(ip.split("%")[0] ?? ip);
   if (!grupos) return ip;
+  // IPv4 mapeado em hexadecimal (::ffff:c000:201): vale como o próprio IPv4, e não como o bloco do loopback.
+  const [g0, g1, g2, g3, g4, g5, g6 = 0, g7 = 0] = grupos;
+  if ([g0, g1, g2, g3, g4].every((grupo) => grupo === 0) && g5 === 0xffff) {
+    return [g6 >> 8, g6 & 0xff, g7 >> 8, g7 & 0xff].join(".");
+  }
   return `${grupos
     .slice(0, GRUPOS_DO_PREFIXO)
     .map((grupo) => grupo.toString(16))

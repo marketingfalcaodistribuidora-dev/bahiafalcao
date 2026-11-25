@@ -51,9 +51,9 @@ const relogio = { agora: () => agora };
 
 /** Conta quantas vezes o hash foi realmente calculado (CA4.5: no máximo cinco senhas avaliadas). */
 class FilaQueConta extends FilaDeHash {
-  override executar<T>(tarefa: () => Promise<T>): Promise<T> {
+  override executar<T>(tarefa: () => Promise<T>, bilhete?: () => void): Promise<T> {
     hashesCalculados += 1;
-    return super.executar(tarefa);
+    return super.executar(tarefa, bilhete);
   }
 }
 
@@ -372,11 +372,52 @@ describe("bloqueio (RN11, CA5.1, CA7.3)", () => {
     expect(await prisma().tentativaDesconhecida.count()).toBe(linhasAntes);
   });
 
+  it("rajada: com a fila de hash cheia só entram no banco os que têm vaga reservada; os outros recebem 503 sem tocar nele", async () => {
+    // Capacidade: 1 permissão + 2 na fila = 3 vagas. Dez e-mails desconhecidos ao mesmo tempo.
+    const pequena = new FilaQueConta({ concorrencia: 1, hashesPorSegundo: 100, relogio, maximoNaFila: 2 });
+    montar({ filaDeHash: pequena });
+
+    const resultados = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => falhaDe(entrar(`rajada${String(i)}@exemplo.com`, "errada"))),
+    );
+
+    expect(resultados.filter((r) => r instanceof ErroCredenciaisInvalidas)).toHaveLength(3);
+    expect(resultados.filter((r) => r instanceof ErroIndisponivel)).toHaveLength(7);
+    expect(await prisma().tentativaDesconhecida.count()).toBe(3);
+    expect(hashesCalculados).toBe(3);
+  });
+
+  it("o 503 de porta cheia entra no log de segurança de forma amostrada (uma linha por segundo, com a contagem)", async () => {
+    const cheia = new FilaDeHash({ concorrencia: 1, hashesPorSegundo: 8, relogio, maximoNaFila: 0 });
+    montar({ filaDeHash: cheia });
+    let liberar!: () => void;
+    const ocupada = cheia.executar(
+      () =>
+        new Promise<void>((resolver) => {
+          liberar = resolver;
+        }),
+    );
+
+    for (let i = 0; i < 5; i++) await falhaDe(entrar("novato@exemplo.com", SENHA));
+    agora += 1500;
+    await falhaDe(entrar("novato@exemplo.com", SENHA));
+    liberar();
+    await ocupada;
+
+    const linhas = logDeSeguranca
+      .join("")
+      .split("\n")
+      .filter((linha) => linha.includes("hash_sem_vaga"));
+    expect(linhas).toHaveLength(2);
+    expect(JSON.parse(linhas[1] ?? "{}")).toMatchObject({ evento: "hash_sem_vaga", quantidade: 5 });
+    expect(JSON.parse(linhas[0] ?? "{}")).toMatchObject({ quantidade: 1 });
+  });
+
   it("se o 503 vier DEPOIS da reserva (corrida pela última vaga), a tentativa volta e a linha de e-mail desconhecido some", async () => {
     // A checagem prévia vê vaga, mas `executar` recusa: o caso raro da corrida.
     class FilaQueSeArrepende extends FilaDeHash {
-      override haVaga() {
-        return true;
+      override reservarVaga() {
+        return () => undefined;
       }
       override executar<T>(): Promise<T> {
         return Promise.reject(new ErroIndisponivel(1));
@@ -397,8 +438,8 @@ describe("bloqueio (RN11, CA5.1, CA7.3)", () => {
 
   it("a devolução mantém a linha de e-mail desconhecido que já tinha outras falhas", async () => {
     class FilaQueSeArrepende extends FilaDeHash {
-      override haVaga() {
-        return true;
+      override reservarVaga() {
+        return () => undefined;
       }
       override executar<T>(): Promise<T> {
         return Promise.reject(new ErroIndisponivel(1));
@@ -413,6 +454,30 @@ describe("bloqueio (RN11, CA5.1, CA7.3)", () => {
     const linhas = await prisma().tentativaDesconhecida.findMany();
     expect(linhas).toHaveLength(1);
     expect(linhas[0]?.falhas).toBe(2);
+  });
+});
+
+describe("quando gravar a atividade falha", () => {
+  it("o login responde igual (credenciais inválidas) e o log de segurança registra `atividade_falhou`", async () => {
+    const usuario = await pessoa();
+    // Um gatilho que recusa só o registro `login_falha`, para forçar a falha da gravação.
+    await prisma().$executeRaw`
+      CREATE FUNCTION recusar_login_falha() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'recusado para o teste'; END $$`;
+    await prisma().$executeRaw`
+      CREATE TRIGGER recusar_login_falha BEFORE INSERT ON atividade
+      FOR EACH ROW WHEN (NEW.acao = 'login_falha') EXECUTE FUNCTION recusar_login_falha()`;
+    try {
+      const erro = await falhaDe(entrar(usuario.email ?? "", "errada"));
+      await filaDeTarefas.esvaziar(5000);
+
+      expect(erro).toBeInstanceOf(ErroCredenciaisInvalidas);
+      expect(logDeSeguranca.join("")).toContain("atividade_falhou");
+      expect(logDeSeguranca.join("")).not.toContain("recusado para o teste");
+    } finally {
+      await prisma().$executeRaw`DROP TRIGGER recusar_login_falha ON atividade`;
+      await prisma().$executeRaw`DROP FUNCTION recusar_login_falha()`;
+    }
   });
 });
 
@@ -556,10 +621,10 @@ describe("sessões do login (CA4.6, CA4.10, CA7.5)", () => {
       seguir = resolver;
     });
     class FilaQueSegura extends FilaDeHash {
-      override async executar<T>(tarefa: () => Promise<T>): Promise<T> {
+      override async executar<T>(tarefa: () => Promise<T>, bilhete?: () => void): Promise<T> {
         entrouNoHash();
         await portao;
-        return super.executar(tarefa);
+        return super.executar(tarefa, bilhete);
       }
     }
     montar({ filaDeHash: new FilaQueSegura({ concorrencia: 1, hashesPorSegundo: 100, relogio }) });
@@ -586,12 +651,15 @@ describe("sessões do login (CA4.6, CA4.10, CA7.5)", () => {
     // O login segue: o hash confere e o UPDATE de sucesso tem de ESPERAR a desativação. Só confirmamos
     // quando o banco mostra alguém esperando uma trava.
     seguir();
-    await vi.waitFor(async () => {
-      const [linha] = await prisma().$queryRaw<{ esperando: bigint }[]>`
+    await vi.waitFor(
+      async () => {
+        const [linha] = await prisma().$queryRaw<{ esperando: bigint }[]>`
         SELECT count(*) AS esperando FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-      expect(Number(linha?.esperando ?? 0)).toBeGreaterThanOrEqual(1);
-    });
+        expect(Number(linha?.esperando ?? 0)).toBeGreaterThanOrEqual(1);
+      },
+      { timeout: 10_000, interval: 10 },
+    );
     confirmar();
     await desativacao;
     const erro = await login;

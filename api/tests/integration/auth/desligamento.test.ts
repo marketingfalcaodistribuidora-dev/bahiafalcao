@@ -2,6 +2,7 @@
 // aceitar tarefas, ESPERA as pendentes (com prazo) e só então fecha o banco. O Fastify roda os hooks
 // `onClose` na ordem inversa da do registro; por isso o fechamento do banco e o esvaziamento das filas
 // ficam num hook só, na ordem certa. Sem isso, o registro de atividade pendente falhava em silêncio.
+import { Writable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { montarApp } from "../../../src/app.js";
 import { registrarAtividade } from "../../../src/modules/atividades/atividades.js";
@@ -27,11 +28,19 @@ afterAll(async () => {
 const relogio = { agora: () => AGORA_DE_TESTE.getTime() };
 
 /** Uma API com o acesso ligado, com o PRÓPRIO banco (que o `aoFechar` fecha, como no servidor de verdade). */
-async function subirApi() {
+async function subirApi(prazoDoDesligamentoMs?: number) {
+  const linhasDoLog: string[] = [];
   const bancoDaApi = criarBanco({ url: doArquivo.url, conexoes: { publico: 1, administracao: 2 } });
   const app = await montarApp({
     configuracao: configuracaoDeTeste(),
+    destinoDoLog: new Writable({
+      write(pedaco: Buffer, _codificacao, pronto) {
+        linhasDoLog.push(pedaco.toString("utf8"));
+        pronto();
+      },
+    }),
     relogio,
+    ...(prazoDoDesligamentoMs !== undefined && { prazoDoDesligamentoMs }),
     verificarBanco: () => Promise.resolve(),
     acesso: {
       banco: bancoDaApi.administracao,
@@ -42,15 +51,19 @@ async function subirApi() {
     aoFechar: () => bancoDaApi.fechar(),
   });
   await app.ready();
-  return { app, bancoDaApi };
+  return { app, bancoDaApi, log: () => linhasDoLog.join("") };
 }
 
 describe("desligar com tarefas pendentes", () => {
   it("o registro agendado ainda é gravado: as filas esvaziam ANTES de o banco fechar", async () => {
     const { app, bancoDaApi } = await subirApi();
+    // A tarefa fica em andamento até o teste liberar, DEPOIS de o desligamento já ter começado.
+    let liberar!: () => void;
+    const portao = new Promise<void>((resolver) => {
+      liberar = resolver;
+    });
     app.filasDeTarefas.banco.agendar("avisos", async () => {
-      // Ainda rodando quando o desligamento começa.
-      await new Promise<void>((resolver) => setTimeout(resolver, 150));
+      await portao;
       await registrarAtividade(bancoDaApi.administracao, {
         usuarioId: null,
         acao: "gravada_no_desligamento",
@@ -58,7 +71,9 @@ describe("desligar com tarefas pendentes", () => {
       });
     });
 
-    await app.close();
+    const fechando = app.close();
+    liberar();
+    await fechando;
 
     expect(await observador.administracao.atividade.count({ where: { acao: "gravada_no_desligamento" } })).toBe(1);
   });
@@ -72,12 +87,31 @@ describe("desligar com tarefas pendentes", () => {
     expect(app.filasDeTarefas.envio.agendar("avisos", () => Promise.resolve())).toBe(false);
   });
 
-  it("sem tarefas pendentes, desliga na hora", async () => {
-    const { app } = await subirApi();
-    const inicio = Date.now();
+  it("sem tarefas pendentes, as filas já estão vazias e o desligamento não registra pendência", async () => {
+    const { app, log } = await subirApi();
 
+    const vazias = await app.filasDeTarefas.esvaziar(1000);
     await app.close();
 
-    expect(Date.now() - inicio).toBeLessThan(2000);
+    expect(vazias).toBe(true);
+    expect(log()).not.toContain("fila_pendente_no_desligamento");
+  });
+
+  it("estourou o prazo com trabalho sobrando: registra `fila_pendente_no_desligamento` no log de segurança", async () => {
+    const { app, log } = await subirApi(20);
+    let liberar!: () => void;
+    const presa = new Promise<void>((resolver) => {
+      liberar = resolver;
+    });
+    app.filasDeTarefas.envio.agendar("avisos", () => presa);
+
+    await app.close();
+    liberar();
+
+    const linha =
+      log()
+        .split("\n")
+        .find((l) => l.includes("fila_pendente_no_desligamento")) ?? "";
+    expect(JSON.parse(linha)).toMatchObject({ canal: "seguranca", evento: "fila_pendente_no_desligamento" });
   });
 });

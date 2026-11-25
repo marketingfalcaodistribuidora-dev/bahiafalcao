@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto (T006 a T009: sessões, CSRF, autenticação, login e logout), com o review-gate corrigido (veja "Correções do review-gate do bloco B", no fim). As rotas (login, convite, usuários) chegam nos blocos B e C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); as rotas de convite, redefinição, usuários e minha conta chegam no bloco C.
 
 ## Configuração de acesso (T001)
 
@@ -136,7 +136,7 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 
 **Desligamento (Alto).** O Fastify roda os hooks `onClose` na ordem **inversa** da do registro, então o hook que fechava o banco rodava antes do que esvaziava as filas, e os registros de atividade e os avisos pendentes falhavam em silêncio no desligamento normal. Agora é **um hook só**: para de aceitar tarefas, espera as filas (prazo de 5 s) e só então fecha o banco. Teste de integração: um registro agendado e ainda em andamento ao desligar é gravado.
 
-**503 do login sem custo.** `FilaDeHash.haVaga()` é uma pergunta barata (sem gastar ficha nem permissão): o login a faz antes de tocar no banco. Fila cheia ou sem fichas responde 503 **sem** ler o banco, reservar tentativa nem criar linha de e-mail desconhecido (antes, um 503 custava 3 idas ao banco e deixava linhas em `tentativa_desconhecida`, tabela que só será limpa na T015). Se a corrida pela última vaga fizer o 503 sair depois da reserva, a devolução apaga a linha que nasceu com a tentativa.
+**503 do login sem custo.** Antes de tocar no banco, o login **reserva a vaga** na fila de hash, de forma síncrona (`FilaDeHash.reservarVaga()` devolve um bilhete; `executar` o consome; quem desiste antes, por 423 ou erro, o libera). Numa rajada de 50 pedidos simultâneos, só os que cabem (permissões, fila e fichas por segundo) ganham bilhete e vão ao banco; os outros recebem 503 **sem nenhuma ida ao banco**, sem reservar tentativa nem criar linha de e-mail desconhecido. (Uma pergunta apenas consultiva, `haVaga()`, deixava passar os 50 de uma vez e ainda custava 4 idas ao banco por 503.) Como a reserva já conta a capacidade, a devolução por corrida deixou de ser o caminho normal: quando acontece, só desfaz o bloqueio se foi a **própria** reserva que bloqueou, e apaga a linha de e-mail desconhecido que voltou a zero (primeiro o `UPDATE`, depois o `DELETE`, para duas devoluções ao mesmo tempo não deixarem a linha). Se nem a devolução couber (pool esgotado), o evento `tentativa_nao_devolvida` fica no log de segurança. O 503 de porta cheia entra no log de segurança de forma amostrada (`hash_sem_vaga`, uma linha por segundo, com a contagem).
 
 **Auditoria sob fila cheia.** O registro `login_falha` em `atividade` é *best-effort* (fila do banco cheia: descartado, com o evento `atividade_descartada` no log de segurança). O registro `conta_bloqueada`, que é a trilha de auditoria (uma linha por bloqueio, só de conta que existe, no máximo um a cada pausa), é gravado **direto** quando a fila está cheia. O rastro de um aviso descartado também passa pela fila do banco, nunca direto no pool de 5 conexões. Decisão registrada em D33.
 
@@ -148,6 +148,8 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 
 **Cookie do "Manter conectado".** Quando a sessão é renovada (no máximo uma vez por minuto), o cookie é reemitido com o `Max-Age` que resta (perto do teto de 90 dias, o que resta até o teto). Antes o navegador o descartava 30 dias depois do login, mesmo para quem usa todo dia (contra o CA1.4).
 
+**Desligamento com pendências.** Se o prazo de 5 s estourar com trabalho sobrando, o evento `fila_pendente_no_desligamento` fica no log de segurança. O evento `fila_cheia` diz também qual fila descartou (`banco` ou `envio`). A concorrência de hash usa `os.availableParallelism()`, que respeita o limite de CPU de um container.
+
 **Pool de administração.** `lock_timeout` de 3 s: quem espera uma trava de linha (login, desativação) desiste em vez de segurar uma das 5 conexões; o erro `55P03` (assim como o `40P01`, deadlock) vira 503.
 
 ### Riscos aceitos e registrados
@@ -157,6 +159,8 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 - **`atividade` best-effort** para a falha comum de login sob fila cheia (acima).
 - **Último uso no `preParsing`.** A escrita do "último uso" parte da autenticação, não depois da resposta; é no máximo uma por minuto por sessão e só ocupa uma conexão do pool por alguns milissegundos.
 - **O 401 de sessão expirada não limpa o cookie** no navegador (higiene, sem efeito de segurança).
+- **503 antes de 423 sob saturação.** Com a fila de hash saturada, uma conta que já está em pausa recebe 503 em vez de 423 (a reserva da vaga vem antes do bloqueio, para o 503 sair sem custo). O cliente tenta de novo e recebe 423.
+- **O cookie é reemitido antes de a escrita da renovação terminar.** Se a escrita falhar, o navegador fica com uma validade maior que a do banco; o banco é quem manda.
 
 ### Para a T014, T015 e T016
 

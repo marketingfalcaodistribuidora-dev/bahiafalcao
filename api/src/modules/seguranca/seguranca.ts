@@ -16,6 +16,8 @@ const EVENTOS_DE_ALERTA = new Set([
   "atividade_descartada",
   "atividade_falhou",
   "fila_cheia",
+  "tentativa_nao_devolvida",
+  "fila_pendente_no_desligamento",
   "tentativas_desconhecidas_acima_do_limite",
 ]);
 
@@ -33,6 +35,8 @@ export interface CamposDeSeguranca {
   usuarioId?: string | undefined;
   /** Identificador derivado do e-mail (`identificadorDoEmail`), nunca o e-mail. */
   ident?: string | undefined;
+  /** Qual fila de tarefas ("banco" ou "envio"), só nos eventos da fila. */
+  fila?: string | undefined;
   /** Faixa da fila de tarefas (só nos eventos da fila). */
   faixa?: string | undefined;
   /** Quantas tarefas foram descartadas desde o último registro (só nos eventos da fila). */
@@ -58,6 +62,7 @@ export function criarLogDeSeguranca(logger: LoggerMinimo): LogDeSeguranca {
         ...(typeof campos.requisicaoId === "string" && { requisicaoId: campos.requisicaoId }),
         ...(typeof campos.usuarioId === "string" && { usuarioId: campos.usuarioId }),
         ...(typeof campos.ident === "string" && { ident: campos.ident }),
+        ...(typeof campos.fila === "string" && { fila: campos.fila }),
         ...(typeof campos.faixa === "string" && { faixa: campos.faixa }),
         ...(typeof campos.quantidade === "number" && { quantidade: campos.quantidade }),
       };

@@ -40,6 +40,8 @@ export interface DependenciasDaApp {
    * saúde, o que serve aos testes que não precisam do banco.
    */
   acesso?: PecasDeAcesso;
+  /** Quanto o desligamento espera as filas de segundo plano (padrão 5 s; os testes passam um prazo curto). */
+  prazoDoDesligamentoMs?: number;
   /** O que fechar quando a API desliga (ex.: as conexões com o banco). */
   aoFechar?: () => Promise<void>;
 }
@@ -55,6 +57,7 @@ export async function montarApp({
   relogio = relogioDoSistema,
   autenticar = () => Promise.resolve(null),
   acesso,
+  prazoDoDesligamentoMs = PRAZO_DO_DESLIGAMENTO_MS,
   aoFechar,
 }: DependenciasDaApp): Promise<FastifyInstance> {
   const app = Fastify({
@@ -84,11 +87,12 @@ export async function montarApp({
     void resposta.header("x-request-id", pedido.id);
   });
   // Antes de qualquer plugin que crie rotas: a rota do CORS também passa pela conferência.
+  const seguranca = criarLogDeSeguranca(app.log);
   registrarAcesso(app, {
     autenticar,
     origensDaAdmin: configuracao.acesso.origensDaAdmin,
     chaveCsrf: derivarSubchaves(configuracao.acesso.segredo).csrf,
-    seguranca: criarLogDeSeguranca(app.log),
+    seguranca,
   });
   // O cookie de sessão é opaco (não assinado): lê-se o valor e o banco decide se vale.
   await app.register(cookie);
@@ -105,7 +109,9 @@ export async function montarApp({
     // registros pendentes (com prazo) e só então fechar o banco.
     app.addHook("onClose", async () => {
       servicos.filas.fechar();
-      await servicos.filas.esvaziar(PRAZO_DO_DESLIGAMENTO_MS);
+      const esvaziou = await servicos.filas.esvaziar(prazoDoDesligamentoMs);
+      // Passou o prazo com trabalho sobrando: avisos e registros se perdem; deixa o rastro (D33).
+      if (!esvaziou) seguranca.registrar("fila_pendente_no_desligamento");
       await aoFechar?.();
     });
   } else if (aoFechar) {

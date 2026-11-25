@@ -212,6 +212,31 @@ describe("chaveDoIp: o limite por IP não se contorna com um bloco IPv6 inteiro 
     expect(chaveDoIp("::ffff:203.0.113.7")).toBe("203.0.113.7");
   });
 
+  it.each([
+    ["::ffff:cb00:7107", "203.0.113.7"],
+    ["::ffff:7f00:1", "127.0.0.1"],
+    ["0:0:0:0:0:ffff:c000:201", "192.0.2.1"],
+  ])("IPv4 mapeado em hexadecimal (%s) vale como o próprio IPv4, e não cai no /64 do loopback", (ip, esperado) => {
+    expect(chaveDoIp(ip)).toBe(esperado);
+    expect(chaveDoIp(ip)).not.toBe(chaveDoIp("::1"));
+  });
+
+  it.each([
+    ["::1", "0:0:0:0::/64"],
+    ["2001:db8::", "2001:db8:0:0::/64"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    ["2001:DB8:ABCD:12::1", "2001:db8:abcd:12::/64"],
+  ])("a forma %s vira o prefixo %s", (ip, esperado) => {
+    expect(chaveDoIp(ip)).toBe(esperado);
+  });
+
+  it.each(["1::2::3", "zzzz::1", "2001:db8:1:2:3:4:5:6:7", "1:2:3:4:5:6:7", "12345::1", ":::"])(
+    "o que não é um IPv6 bem formado (%s) volta como veio, sem lançar",
+    (ip) => {
+      expect(chaveDoIp(ip)).toBe(ip);
+    },
+  );
+
   it("o que não é endereço volta como veio (nunca lança)", () => {
     expect(chaveDoIp("não-é-ip")).toBe("não-é-ip");
   });

@@ -2,7 +2,7 @@
 // API e abre a porta. Separado do server.ts (a porta de entrada do processo) para ser testado.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { montarApp } from "./app.js";
-import { cpus } from "node:os";
+import { availableParallelism } from "node:os";
 import { criarAutenticacao } from "./modules/auth/autenticacao.js";
 import { concorrenciaDeHash, FilaDeHash } from "./modules/auth/fila-de-hash.js";
 import { criarHashFalso } from "./modules/auth/senha.js";
@@ -62,7 +62,7 @@ export async function iniciarServidor(
       banco: banco.administracao,
       email: criarEmail(configuracao),
       filaDeHash: new FilaDeHash({
-        concorrencia: concorrenciaDeHash(cpus().length),
+        concorrencia: concorrenciaDeHash(availableParallelism()),
         hashesPorSegundo: configuracao.acesso.limiteHashesPorSegundo,
         relogio,
       }),

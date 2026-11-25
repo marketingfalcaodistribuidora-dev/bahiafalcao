@@ -78,30 +78,34 @@ export async function reservarTentativaDesconhecida(
 
 /**
  * Devolve a tentativa reservada quando o hash nem chegou a rodar (fila cheia, 503): isso não é senha
- * errada e não pode bloquear ninguém.
+ * errada e não pode bloquear ninguém. Só desfaz o bloqueio se foi a PRÓPRIA reserva que bloqueou
+ * (`eraBloqueio`): senão desfaria o bloqueio gravado por uma tentativa concorrente.
  */
 export async function devolverTentativaDoUsuario(
   cliente: Cliente,
-  { usuarioId, tentativas }: { usuarioId: string; tentativas: number },
+  { usuarioId, eraBloqueio }: { usuarioId: string; tentativas: number; eraBloqueio: boolean },
 ): Promise<void> {
   await cliente.$executeRaw(Prisma.sql`
     UPDATE usuario SET
-      bloqueado_ate = CASE WHEN tentativas_falhas >= ${tentativas}::int THEN NULL ELSE bloqueado_ate END,
+      bloqueado_ate = CASE WHEN ${eraBloqueio}::boolean THEN NULL ELSE bloqueado_ate END,
       tentativas_falhas = GREATEST(tentativas_falhas - 1, 0)
     WHERE id = ${usuarioId}::uuid`);
 }
 
+/**
+ * O mesmo para e-mail que não existe: desconta a falha e, se a linha voltou a zero e não está bloqueada,
+ * apaga a linha (um 503 não pode deixar rastro nem fazer a tabela crescer). A ordem é UPDATE e depois
+ * DELETE para duas devoluções ao mesmo tempo não deixarem a linha para trás.
+ */
 export async function devolverTentativaDesconhecida(
   cliente: Cliente,
-  { chave, tentativas }: { chave: string; tentativas: number },
+  { chave, eraBloqueio }: { chave: string; tentativas: number; eraBloqueio: boolean },
 ): Promise<void> {
-  // A linha que nasceu com esta tentativa (uma só falha, sem bloqueio) volta a não existir: um 503 não
-  // pode deixar rastro nem fazer a tabela crescer (review B).
-  await cliente.$executeRaw(Prisma.sql`
-    DELETE FROM tentativa_desconhecida WHERE chave = ${chave} AND falhas <= 1 AND bloqueado_ate IS NULL`);
   await cliente.$executeRaw(Prisma.sql`
     UPDATE tentativa_desconhecida SET
-      bloqueado_ate = CASE WHEN falhas >= ${tentativas}::int THEN NULL ELSE bloqueado_ate END,
+      bloqueado_ate = CASE WHEN ${eraBloqueio}::boolean THEN NULL ELSE bloqueado_ate END,
       falhas = GREATEST(falhas - 1, 0)
     WHERE chave = ${chave}`);
+  await cliente.$executeRaw(Prisma.sql`
+    DELETE FROM tentativa_desconhecida WHERE chave = ${chave} AND falhas = 0 AND bloqueado_ate IS NULL`);
 }

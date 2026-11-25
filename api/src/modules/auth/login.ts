@@ -112,18 +112,11 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
     if (essencial) await gravar();
   }
 
-  async function entrar(pedido: PedidoDeLogin): Promise<ResultadoDoLogin> {
+  async function entrarComVaga(pedido: PedidoDeLogin, bilhete: () => void): Promise<ResultadoDoLogin> {
     const agora = new Date(relogio.agora());
     const emailNormalizado = pedido.email.trim().toLowerCase();
     const ident = identificadorDoEmail(dependencias.chaveDoEmail, emailNormalizado);
     const comum = { ip: pedido.ip, requisicaoId: pedido.requisicaoId };
-
-    // Fila de hash cheia ou sem fichas: 503 AGORA, antes de tocar no banco (sem reservar tentativa nem criar
-    // linha de e-mail desconhecido). `executar` ainda arbitra a corrida pela última vaga, e então devolve.
-    if (!filaDeHash.haVaga()) {
-      seguranca.registrar("hash_sem_vaga", comum);
-      throw new ErroIndisponivel(1);
-    }
 
     const usuario = await buscarParaLogin(banco, emailNormalizado);
     // Só quem já tem senha e já entrou um dia (ativo ou desativado) tem hash real; o resto (inexistente,
@@ -142,13 +135,17 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
 
     let confere: boolean;
     try {
-      confere = await filaDeHash.executar(() => verificarHash(pedido.senha, real?.senhaHash ?? hashFalso));
+      confere = await filaDeHash.executar(() => verificarHash(pedido.senha, real?.senhaHash ?? hashFalso), bilhete);
     } catch (erro) {
       // Fila cheia (503) ou falha: o hash nem foi calculado, então a tentativa volta (não é senha errada).
+      const eraBloqueio = reserva.numero >= regras.tentativas;
       const devolver = real
-        ? devolverTentativaDoUsuario(banco, { usuarioId: real.id, tentativas: regras.tentativas })
-        : devolverTentativaDesconhecida(banco, { chave: ident, tentativas: regras.tentativas });
-      await devolver.catch(() => undefined);
+        ? devolverTentativaDoUsuario(banco, { usuarioId: real.id, tentativas: regras.tentativas, eraBloqueio })
+        : devolverTentativaDesconhecida(banco, { chave: ident, tentativas: regras.tentativas, eraBloqueio });
+      // Se nem a devolução couber (pool esgotado), a tentativa fica contada: deixa o rastro.
+      await devolver.catch(() => {
+        seguranca.registrar("tentativa_nao_devolvida", { ...comum, ident, usuarioId: real?.id });
+      });
       throw erro;
     }
 
@@ -218,6 +215,38 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
 
   async function sair(cookie: string | undefined): Promise<void> {
     if (cookie && FORMATO_DO_TOKEN.test(cookie)) await apagarPorHash(banco, hashDoToken(cookie));
+  }
+
+  // 503 de porta cheia: uma linha por segundo no log de segurança, com a contagem (uma rajada não vira
+  // uma rajada de log).
+  let semVagaContagem = 0;
+  let semVagaUltimoLog = -Infinity;
+  function registrarSemVaga(comum: { ip: string | undefined; requisicaoId: string | undefined }): void {
+    semVagaContagem += 1;
+    const agora = relogio.agora();
+    if (agora - semVagaUltimoLog < 1000) return;
+    semVagaUltimoLog = agora;
+    seguranca.registrar("hash_sem_vaga", { ...comum, quantidade: semVagaContagem });
+    semVagaContagem = 0;
+  }
+
+  /**
+   * A vaga na fila de hash é reservada AQUI, de forma síncrona e antes de qualquer `await`: dos 50 pedidos
+   * simultâneos, só os que cabem seguem para o banco; os outros recebem 503 sem custo (sem ler o banco,
+   * reservar tentativa nem criar linha de e-mail desconhecido). O bilhete é consumido por `executar` ou
+   * liberado aqui no fim (423, erro, desativada).
+   */
+  async function entrar(pedido: PedidoDeLogin): Promise<ResultadoDoLogin> {
+    const bilhete = filaDeHash.reservarVaga();
+    if (!bilhete) {
+      registrarSemVaga({ ip: pedido.ip, requisicaoId: pedido.requisicaoId });
+      throw new ErroIndisponivel(1);
+    }
+    try {
+      return await entrarComVaga(pedido, bilhete);
+    } finally {
+      bilhete();
+    }
   }
 
   return { entrar, sair };

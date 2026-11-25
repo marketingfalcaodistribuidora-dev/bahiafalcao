@@ -285,6 +285,27 @@ describe("Origin e limite por IP (RN21, RN22)", () => {
     expect(resposta.statusCode).toBe(403);
   });
 
+  it("o limite do login vale por bloco /64 de IPv6: trocar de endereço dentro do bloco não ganha novas tentativas", async () => {
+    await app.close();
+    app = await subirApp(3);
+    const usuario = await pessoa();
+
+    const respostas = [];
+    for (let i = 0; i < 5; i++) {
+      respostas.push(
+        await app.inject({
+          method: "POST",
+          url: LOGIN,
+          headers: COM_ORIGEM,
+          remoteAddress: `2001:db8:abcd:12::${(i + 1).toString(16)}`,
+          payload: { email: usuario.email, senha: "errada" },
+        }),
+      );
+    }
+
+    expect(respostas.map((r) => r.statusCode)).toEqual([401, 401, 401, 429, 429]);
+  });
+
   it("acima do limite por IP: 429, antes de qualquer hash", async () => {
     await app.close();
     app = await subirApp(3);

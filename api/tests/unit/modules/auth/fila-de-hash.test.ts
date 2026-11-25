@@ -287,3 +287,74 @@ describe("FilaDeHash.haVaga: a checagem prévia, sem gastar ficha nem permissão
     expect(fila.haVaga()).toBe(true);
   });
 });
+
+describe("FilaDeHash.reservarVaga: o bilhete síncrono (review B, performance A1)", () => {
+  it("reserva até a capacidade (permissões + fila) e recusa a seguinte", () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 100, maximoNaFila: 2 }));
+
+    const bilhetes = Array.from({ length: 4 }, () => fila.reservarVaga());
+
+    expect(bilhetes.filter((b) => b !== null)).toHaveLength(3);
+    expect(bilhetes[3]).toBeNull();
+  });
+
+  it("reserva até o teto de fichas por segundo, e a seguinte é recusada", () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 50, hashesPorSegundo: 3 }));
+
+    const bilhetes = Array.from({ length: 5 }, () => fila.reservarVaga());
+
+    expect(bilhetes.filter((b) => b !== null)).toHaveLength(3);
+  });
+
+  it("uma reserva em aberto tira a vaga de haVaga() e de quem pede depois", () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 100, maximoNaFila: 0 }));
+
+    const bilhete = fila.reservarVaga();
+
+    expect(bilhete).not.toBeNull();
+    expect(fila.haVaga()).toBe(false);
+    expect(fila.reservarVaga()).toBeNull();
+  });
+
+  it("liberar o bilhete devolve a vaga, e liberar de novo não devolve duas vezes", () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 100, maximoNaFila: 0 }));
+    const bilhete = fila.reservarVaga();
+
+    bilhete?.();
+    bilhete?.();
+
+    expect(fila.reservarVaga()).not.toBeNull();
+    expect(fila.reservarVaga()).toBeNull();
+  });
+
+  it("executar com o bilhete o consome: roda a tarefa e a vaga volta quando ela termina", async () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 100, maximoNaFila: 0 }));
+    const bilhete = fila.reservarVaga();
+    const a = tarefaControlada("a");
+
+    const rodando = fila.executar(a.tarefa, bilhete ?? undefined);
+    await deixarAndar();
+
+    expect(a.estado.comecou).toBe(true);
+    a.concluir();
+    expect(await rodando).toBe("a");
+    expect(fila.reservarVaga()).not.toBeNull();
+  });
+
+  it("quem tem bilhete nunca toma 503 por causa das reservas dos outros", async () => {
+    const fila = new FilaDeHash(opcoes({ concorrencia: 1, hashesPorSegundo: 100, maximoNaFila: 1 }));
+    const bilheteA = fila.reservarVaga();
+    const bilheteB = fila.reservarVaga();
+    const a = tarefaControlada("a");
+    const b = tarefaControlada("b");
+
+    const primeira = fila.executar(a.tarefa, bilheteA ?? undefined);
+    const segunda = fila.executar(b.tarefa, bilheteB ?? undefined);
+    await deixarAndar();
+    a.concluir();
+    await deixarAndar();
+    b.concluir();
+
+    expect(await Promise.all([primeira, segunda])).toEqual(["a", "b"]);
+  });
+});
