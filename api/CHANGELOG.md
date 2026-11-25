@@ -31,6 +31,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 
 - Minha conta (`/api/admin/minha-conta`): nome, senha (a atual conta nas tentativas do login, 403 e 423), troca de e-mail com confirmação no endereço novo e avisos ao antigo, aparelhos (listar, desconectar, sair de todos os outros) e `POST /confirmar-troca-email` (T012).
 
+- Comandos de instalação `criar-admin` e `recuperar-admin` (`npm run criar-admin -w api -- --nome … --email …`): primeiro Administrador com convite pendente (se o e-mail falha, o comando falha sem mostrar o link e rodar de novo reenvia) e link de redefinição para um Administrador ativo; a saída nunca traz link, token nem senha; registro em `atividade` sem pessoa (T013).
+
 ### Corrigido (review-gate do bloco B)
 
 - O desligamento espera as filas de segundo plano antes de fechar o banco (eram dois hooks na ordem inversa).

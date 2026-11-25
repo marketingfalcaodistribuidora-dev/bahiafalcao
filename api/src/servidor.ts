@@ -6,25 +6,11 @@ import { availableParallelism } from "node:os";
 import { criarAutenticacao } from "./modules/auth/autenticacao.js";
 import { concorrenciaDeHash, FilaDeHash } from "./modules/auth/fila-de-hash.js";
 import { criarHashFalso } from "./modules/auth/senha.js";
-import { criarEmailDoMailpit } from "./modules/email/mailpit.js";
-import { criarEmailDoResend } from "./modules/email/resend.js";
+import { criarEmailDaConfiguracao } from "./modules/email/adaptador.js";
 import { avisosDoAmbiente } from "./config/avisos.js";
-import { lerConfiguracao, type Configuracao } from "./config/env.js";
-import type { EmailSender } from "./modules/email/email.js";
+import { lerConfiguracao } from "./config/env.js";
 import { criarBanco, verificadorDoBanco, type Banco } from "./shared/banco.js";
 import { relogioDoSistema } from "./shared/relogio.js";
-
-/** O adaptador de e-mail da configuração: Resend em produção, Mailpit no ambiente local. */
-function criarEmail({ email }: Configuracao): EmailSender {
-  if (email.provedor === "resend" && email.resendApiKey) {
-    return criarEmailDoResend({ chave: email.resendApiKey, remetente: email.remetente });
-  }
-  return criarEmailDoMailpit({
-    url: email.mailpitUrl,
-    remetente: email.remetente,
-    ...(email.mailpitAuth && { auth: email.mailpitAuth }),
-  });
-}
 
 export interface Servidor {
   app: FastifyInstance;
@@ -60,7 +46,7 @@ export async function iniciarServidor(
     verificarBanco: verificadorDoBanco(banco),
     acesso: {
       banco: banco.administracao,
-      email: criarEmail(configuracao),
+      email: criarEmailDaConfiguracao(configuracao.email),
       filaDeHash: new FilaDeHash({
         concorrencia: concorrenciaDeHash(availableParallelism()),
         hashesPorSegundo: configuracao.acesso.limiteHashesPorSegundo,

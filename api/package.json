@@ -23,7 +23,11 @@
     "db:descer": "docker compose down",
     "db:gerar": "prisma generate",
     "db:migrar": "prisma migrate dev",
-    "db:aplicar": "prisma migrate deploy"
+    "db:aplicar": "prisma migrate deploy",
+    "criar-admin": "node --env-file-if-exists=.env --import tsx src/cli/criar-admin.ts",
+    "recuperar-admin": "node --env-file-if-exists=.env --import tsx src/cli/recuperar-admin.ts",
+    "criar-admin:prod": "node --env-file-if-exists=.env dist/cli/criar-admin.js",
+    "recuperar-admin:prod": "node --env-file-if-exists=.env dist/cli/recuperar-admin.js"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

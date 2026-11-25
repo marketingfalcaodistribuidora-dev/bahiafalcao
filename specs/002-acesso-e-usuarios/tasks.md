@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 12 de 17 (bloco B aprovado)
+- **Progresso:** 13 de 17 (bloco B aprovado)
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -70,7 +70,7 @@ Regras:
   - teste antes: trocar nome; trocar senha (pede a atual, 403 `senha_atual_incorreta`, erros contam no bloqueio, encerra as outras sessões, invalida outros links, avisa); pedir troca de e-mail (exige a senha atual, ausente é 400, errada é 403, e passa pela fila de hash; nada muda até confirmar; aviso ao antigo no pedido e na confirmação; confirmar apaga os tokens pendentes e derruba todas as sessões da pessoa; e-mail já usado dá 409 mesmo se alguém convidou no meio); aparelhos (listar, desconectar um, sair de todos os outros, id de outra pessoa dá 404); campo extra (`papel`, `situacao`, `email`) recusado; teto de e-mails por hora;
   - `modules/minha-conta/`.
   - Critérios: CA1.13, CA1.13b, CA1.13c, CA1.13d, CA1.14, CA2.8, CA3.7, CA3.11, CA4.7, CA5.10, CA5.11.
-- [ ] T013 Comandos `criar-admin` e `recuperar-admin`:
+- [x] T013 Comandos `criar-admin` e `recuperar-admin` (feita em 24/11/2026: 10 testes dos argumentos, 21 do serviço contra o PostgreSQL real e 12 dos comandos rodando como processo, contra um falso Mailpit, vistos vermelhos antes, passando; `criar-admin` com e-mail fora do ar falha com código 1 e a saída nunca traz link, token nem o endereço do banco; scripts `criar-admin` e `recuperar-admin` (e as versões `:prod`, para o `dist/`) no `package.json`):
   - teste antes: `criar-admin` cria o Administrador com convite pendente e o e-mail sai, a saída não mostra link nem senha, e-mail fora do ar faz o comando falhar sem mostrar o link, rodar de novo com o mesmo e-mail reenvia enquanto pendente, e-mail novo com outro convite pendente de Administrador é recusado, Administrador ativo existente é recusado; `recuperar-admin` envia um link de redefinição a um Administrador ativo (nunca senha) e recusa quem não é Administrador ativo; os dois gravam `atividade` com `usuario_id` nulo;
   - `cli/criar-admin.ts`, `cli/recuperar-admin.ts` e os scripts npm correspondentes.
   - Critérios: CA1.1, CA1.16, CA7.7 (comandos), RN2.

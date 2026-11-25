@@ -2,7 +2,7 @@
 
 O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); a gestão de usuários (T011) e "Minha conta" (T012) também; os comandos de instalação chegam no resto do bloco C.
+**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); a gestão de usuários (T011), "Minha conta" (T012) e os comandos de instalação (T013) também: o bloco C está implementado, falta o review-gate dele.
 
 ## Configuração de acesso (T001)
 
@@ -235,3 +235,22 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 **Trocar o e-mail (CA1.13b a CA1.13d, CA4.7).** Nada muda até a confirmação no endereço **novo**: o pedido grava um link (um só pendente por pessoa; pedir de novo invalida o anterior), manda o link de confirmação ao endereço novo e um aviso ao endereço **antigo** (com o novo mascarado). Se o e-mail já é de outra pessoa, inclusive convidada ou desativada, é 409 no campo `emailNovo`. Conta no teto de e-mails por hora (429, nenhum e-mail sai). **Confirmar:** uma consulta barata valida o link, e uma transação trava a pessoa, consome o link, troca o e-mail, invalida os outros links e **derruba todas as sessões** (a confirmação vem do e-mail, sem sessão própria), e o endereço antigo recebe o aviso da troca. A unicidade vale na confirmação: se alguém recebeu esse e-mail em convite no meio do caminho, é 409 e **nada é gasto**. Link usado, vencido, inexistente, de outro tipo ou fora do formato: 400 `link_invalido`, sempre igual.
 
 **Registro:** `nome_alterado`, `senha_alterada`, `troca_email_pedida` e `troca_email_confirmada`, sem nome, e-mail nem link.
+
+## Comandos de instalação (T013)
+
+`api/src/cli/` (`criar-admin.ts`, `recuperar-admin.ts`, `comum.ts`, `argumentos.ts`) e a lógica em `api/src/modules/instalacao/servico.ts`. Não são rotas: rodam no servidor, na instalação ou quando alguém perde o acesso.
+
+```
+npm run criar-admin -w api -- --nome "Fulano de Tal" --email fulano@exemplo.com
+npm run recuperar-admin -w api -- --email fulano@exemplo.com
+```
+
+Na VPS, com a API já compilada, usam-se `criar-admin:prod` e `recuperar-admin:prod` (rodam `dist/cli/…`). Os dois leem o `api/.env` como a própria API.
+
+**`criar-admin` (CA1.1, D26):** cria o primeiro Administrador **com convite pendente** e manda o e-mail de convite. O nome e o e-mail vêm **só dos argumentos**, na hora: ficam fora do repositório (que é público) e de variável de ambiente. **A saída nunca mostra o link nem uma senha** (só "Convite enviado para m\*\*\*@dominio…"): a credencial não passa pelo desenvolvedor. Se o e-mail não sair, o comando **falha** (código 1), sem mostrar o link, a conta fica pendente e **rodá-lo de novo, com os mesmos dados, reenvia o convite** (um link novo; o anterior deixa de valer). Recusa: se já existe um Administrador ativo; se existe convite pendente de Administrador para **outro** e-mail; se o e-mail já pertence a outra conta; nome ou e-mail inválidos (as mesmas regras do convite, e-mail só em ASCII). Duas execuções ao mesmo tempo se enfileiram pela trava dos administradores.
+
+**`recuperar-admin` (CA1.16, D32):** manda um **link de redefinição de senha** (nunca uma senha) a um Administrador **ativo** (inclusive com a conta bloqueada: usar o link zera o bloqueio). Recusa quem não é Administrador ativo (Editor, desativado, convite pendente, inexistente). Pedir de novo invalida o link anterior. **Se o e-mail cadastrado foi perdido**, não há comando: a saída é a intervenção direta no banco, por quem tem acesso a ele (trocar o `email` do usuário por um endereço que a pessoa controle e rodar este comando).
+
+**Registro (CA7.7):** `criar_admin_cli` e `recuperar_admin_cli` em `atividade`, com `usuario_id` **nulo** (é um comando de instalação), o alvo e nada de nome, e-mail nem link.
+
+**Saída segura:** código 0 deu certo, 2 argumentos errados, 1 qualquer outra falha. Um erro inesperado mostra só o **nome** do erro (a mensagem pode trazer o endereço do banco ou um e-mail); configuração inválida mostra só o nome da variável. Um teste roda os comandos como processo, contra um falso Mailpit, e confere que a saída nunca traz link, token, endereço do banco nem o e-mail inteiro.

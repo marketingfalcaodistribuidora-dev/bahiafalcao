@@ -91,7 +91,7 @@ export async function contarOutrosAdministradoresAtivos(tx: Transacao, exceto: s
 
 export function inserirConvidado(
   tx: Transacao,
-  dados: { nome: string; email: string; papel: "admin" | "editor"; convidadoPor: string; agora: Date },
+  dados: { nome: string; email: string; papel: "admin" | "editor"; convidadoPor: string | null; agora: Date },
 ): Promise<{ id: string; criadoEm: Date }> {
   return tx.usuario.create({
     data: {
