@@ -5,13 +5,19 @@ import type { EmailSender } from "./email.js";
 import { criarEmailDoMailpit } from "./mailpit.js";
 import { criarEmailDoResend } from "./resend.js";
 
-export function criarEmailDaConfiguracao(email: ConfiguracaoDeEmail): EmailSender {
-  if (email.provedor === "resend" && email.resendApiKey) {
-    return criarEmailDoResend({ chave: email.resendApiKey, remetente: email.remetente });
+export function criarEmailDaConfiguracao(
+  email: ConfiguracaoDeEmail,
+  { fetch: buscar = fetch }: { fetch?: typeof fetch } = {},
+): EmailSender {
+  if (email.provedor === "resend") {
+    // O env.ts já exige a chave; se mesmo assim faltar, falha em vez de mandar e-mail de produção ao Mailpit.
+    if (!email.resendApiKey) throw new Error("EMAIL_PROVEDOR=resend exige RESEND_API_KEY.");
+    return criarEmailDoResend({ chave: email.resendApiKey, remetente: email.remetente, fetch: buscar });
   }
   return criarEmailDoMailpit({
     url: email.mailpitUrl,
     remetente: email.remetente,
+    fetch: buscar,
     ...(email.mailpitAuth && { auth: email.mailpitAuth }),
   });
 }

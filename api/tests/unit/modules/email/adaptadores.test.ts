@@ -3,6 +3,7 @@
 // externa: aqui entra um fetch falso. Sempre com tempo limite, sempre soltando o corpo da resposta
 // (o socket volta ao pool), e a mensagem de erro nunca traz a chave nem o endereço.
 import { describe, expect, it, vi } from "vitest";
+import { criarEmailDaConfiguracao } from "../../../../src/modules/email/adaptador.js";
 import { ErroDeEnvioDeEmail, LIMITE_PADRAO_MS, type Mensagem } from "../../../../src/modules/email/email.js";
 import { criarEmailDoMailpit } from "../../../../src/modules/email/mailpit.js";
 import { EmailDeMemoria } from "../../../../src/modules/email/memoria.js";
@@ -34,6 +35,37 @@ const fetchQueNuncaResponde = vi.fn(
       });
     }),
 ) as unknown as typeof fetch;
+
+describe("adaptador escolhido pela configuração (review C)", () => {
+  it("provedor resend com a chave: envia pela API do Resend", async () => {
+    const { fetch, chamada } = fetchQueResponde(200);
+    const configuracao = {
+      provedor: "resend" as const,
+      resendApiKey: "chave-de-teste",
+      mailpitUrl: "http://127.0.0.1:8025",
+      remetente: REMETENTE,
+    };
+
+    await criarEmailDaConfiguracao(configuracao, { fetch }).enviar(mensagem);
+
+    expect(chamada()?.[0]).toBe("https://api.resend.com/emails");
+  });
+
+  it("provedor mailpit: envia para o Mailpit da configuração", async () => {
+    const { fetch, chamada } = fetchQueResponde(200);
+    const configuracao = { provedor: "mailpit" as const, mailpitUrl: "http://127.0.0.1:8025", remetente: REMETENTE };
+
+    await criarEmailDaConfiguracao(configuracao, { fetch }).enviar(mensagem);
+
+    expect(chamada()?.[0]).toBe("http://127.0.0.1:8025/api/v1/send");
+  });
+
+  it("provedor resend sem a chave: recusa, em vez de cair no Mailpit sem avisar", () => {
+    const configuracao = { provedor: "resend" as const, mailpitUrl: "http://127.0.0.1:8025", remetente: REMETENTE };
+
+    expect(() => criarEmailDaConfiguracao(configuracao)).toThrow(/RESEND_API_KEY/);
+  });
+});
 
 describe("regras comuns do envio (plano §1, decisão 31)", () => {
   it("o tempo limite padrão é de 5 s: o convite espera o envio dentro da requisição", () => {
