@@ -64,7 +64,7 @@ export const site = {
     /** Como aparece na página. Ex.: "0800 703 8260" ou "(75) 3000-0000". */
     phone: "0800 703 8260",
     /** Sem @. Ex.: "falcaodistribuidora" */
-    instagram: "falcaodistribuidora.br",
+    instagram: "bahiafalcaodistribuidora",
     /** Sem @. */
     tiktok: "falcaodistribuidora.br",
     /** Link curto do Perfil da Empresa no Google (Google Maps). */

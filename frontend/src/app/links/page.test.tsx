@@ -66,7 +66,7 @@ describe("Página de links (/links)", () => {
 
     expect(redes.getByRole("link", { name: "Instagram" })).toHaveAttribute(
       "href",
-      "https://instagram.com/falcaodistribuidora.br",
+      "https://instagram.com/bahiafalcaodistribuidora",
     );
     expect(redes.getByRole("link", { name: "TikTok" })).toHaveAttribute(
       "href",

@@ -29,7 +29,7 @@ describe("buildJsonLd", () => {
     const business = findNode("AutoPartsStore");
 
     expect(business.telephone).toBe("+55 800 703 8260");
-    expect(business.sameAs).toEqual(["https://instagram.com/falcaodistribuidora.br"]);
+    expect(business.sameAs).toEqual(["https://instagram.com/bahiafalcaodistribuidora"]);
     expect(business.openingHours).toEqual(["Mo-Sa 08:00-12:00", "Mo-Fr 14:00-18:00"]);
   });
 
