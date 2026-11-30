@@ -3,7 +3,8 @@
 // Desde a Fase 1 a API sobe COM o acesso ligado (login e logout), e cada papel chega com a sessão que
 // o autenticador falso lhe dá: editor e administrador têm sessão; "desativado" e "sessão expirada" mandam
 // um cookie que não vale (para o autenticador, é a mesma coisa). Rota nova sem entrada aqui falha o teste.
-// A matriz das 20 rotas da fase (com CSRF e papéis em cada uma) é completada na T014.
+// A matriz das 20 rotas da fase com sessões REAIS (desativado e sessão expirada com a linha no banco) e o teste
+// "papel certo, sem CSRF" ficam em tests/integration/acesso/matriz-de-autorizacao.test.ts (T014).
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
