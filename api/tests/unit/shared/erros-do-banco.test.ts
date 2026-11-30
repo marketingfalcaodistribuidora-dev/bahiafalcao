@@ -99,6 +99,10 @@ describe("traduzirErroDoBanco", () => {
     },
   );
 
+  it("transforma P2028 (transação que estourou o prazo ou não conseguiu começar) em ErroIndisponivel", () => {
+    expect(traduzirErroDoBanco(erroDoPrisma("P2028"))).toBeInstanceOf(ErroIndisponivel);
+  });
+
   it.each(["ConnectionClosed", "SocketTimeout", "TooManyConnections"])(
     "transforma P2010 com kind %s em ErroIndisponivel",
     (kind) => {

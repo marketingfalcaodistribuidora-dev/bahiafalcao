@@ -14,6 +14,13 @@ import { PrismaClient } from "../generated/prisma/client.js";
 
 const ESPERA_POR_CONEXAO_MS = 2_000;
 const CONEXAO_OCIOSA_MS = 30_000;
+/**
+ * Prazos das transações interativas do Prisma (o padrão é 2 s para começar e 5 s no total). Desativar,
+ * excluir e reenviar esperam duas travas em série (a de transação e depois a da linha), cada uma até o
+ * `lock_timeout` de 3 s: até ~6 s mais o trabalho. 8 s cabe isso e fica abaixo dos 10 s do
+ * `idle_in_transaction_session_timeout`. Estourar vira P2028, que é 503.
+ */
+const TRANSACAO = { maxWait: ESPERA_POR_CONEXAO_MS, timeout: 8_000 };
 const CONEXOES_PADRAO = { publico: 10, administracao: 5 };
 
 export interface OpcoesDoBanco {
@@ -52,8 +59,8 @@ function criarPool(url: string, maximo: number, limiteDaConsulta: string, espera
 function criarCliente(pool: pg.Pool, registrarConsultas: boolean): PrismaClient {
   const adapter = new PrismaPg(pool);
   return registrarConsultas
-    ? new PrismaClient({ adapter, log: [{ emit: "event", level: "query" }] })
-    : new PrismaClient({ adapter });
+    ? new PrismaClient({ adapter, transactionOptions: TRANSACAO, log: [{ emit: "event", level: "query" }] })
+    : new PrismaClient({ adapter, transactionOptions: TRANSACAO });
 }
 
 /** Confere se o banco responde (para o /health/ready). */

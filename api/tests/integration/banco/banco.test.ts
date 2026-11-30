@@ -105,6 +105,18 @@ describe("dois pools com limites próprios (plano §4)", () => {
     expect(publico?.lock_timeout).toBe("0");
   });
 
+  it("a transação da administração cabe duas esperas de trava seguidas (2 × lock_timeout de 3 s, review C)", async () => {
+    // Desativar, excluir e reenviar esperam a trava de transação e depois a linha: até ~6 s, acima dos 5 s
+    // padrão do Prisma. Duas pausas de 2,8 s simulam as duas esperas.
+    const pausas = banco.administracao.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_sleep(2.8)`;
+      await tx.$executeRaw`SELECT pg_sleep(2.8)`;
+      return "terminou";
+    });
+
+    await expect(pausas).resolves.toBe("terminou");
+  }, 15_000);
+
   it("os dois encerram a sessão parada no meio de uma transação há 10 s", async () => {
     const [publico] = await banco.publico.$queryRaw<Linha[]>`SHOW idle_in_transaction_session_timeout`;
     const [administracao] = await banco.administracao.$queryRaw<Linha[]>`SHOW idle_in_transaction_session_timeout`;

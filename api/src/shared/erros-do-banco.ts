@@ -22,8 +22,11 @@ import { Prisma } from "../generated/prisma/client.js";
 import { ErroDeConflito, ErroIndisponivel } from "./erros.js";
 
 const MENSAGEM_DO_CAMPO = "Já existe um registro com este valor.";
-/** Códigos do Prisma para banco fora do ar, lento demais ou cheio. */
-const CODIGOS_DO_PRISMA = new Set(["P1001", "P1002", "P1008", "P1017", "P2037"]);
+/**
+ * Códigos do Prisma para banco fora do ar, lento demais ou cheio. P2028: a transação interativa estourou o
+ * prazo (travas disputadas) ou não conseguiu começar (pool cheio): passageiro como os outros.
+ */
+const CODIGOS_DO_PRISMA = new Set(["P1001", "P1002", "P1008", "P1017", "P2028", "P2037"]);
 /** Tipos de erro do adaptador do PostgreSQL para o mesmo. */
 const TIPOS_DO_ADAPTADOR = new Set(["DatabaseNotReachable", "ConnectionClosed", "SocketTimeout", "TooManyConnections"]);
 /**
