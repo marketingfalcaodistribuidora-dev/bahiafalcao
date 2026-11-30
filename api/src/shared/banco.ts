@@ -16,9 +16,11 @@ const ESPERA_POR_CONEXAO_MS = 2_000;
 const CONEXAO_OCIOSA_MS = 30_000;
 /**
  * Prazos das transações interativas do Prisma (o padrão é 2 s para começar e 5 s no total). Desativar,
- * excluir e reenviar esperam duas travas em série (a de transação e depois a da linha), cada uma até o
- * `lock_timeout` de 3 s: até ~6 s mais o trabalho. 8 s cabe isso e fica abaixo dos 10 s do
- * `idle_in_transaction_session_timeout`. Estourar vira P2028, que é 503.
+ * excluir, rebaixar, reenviar, desbloquear com link e pedir troca de e-mail esperam duas travas em série (a
+ * de transação e depois a da linha); cada espera é cortada pelo `lock_timeout` (3 s) e cada comando pelo
+ * `statement_timeout` (5 s). 8 s cabe duas esperas e o trabalho. O prazo é conferido ENTRE comandos (o
+ * Prisma não cancela o que está rodando), então a conexão pode ficar presa até ~8 s + 5 s. Estourar vira
+ * P2028, que é 503. Vale também para o pool público, que hoje não usa transação (revisar na Fase 4).
  */
 const TRANSACAO = { maxWait: ESPERA_POR_CONEXAO_MS, timeout: 8_000 };
 const CONEXOES_PADRAO = { publico: 10, administracao: 5 };

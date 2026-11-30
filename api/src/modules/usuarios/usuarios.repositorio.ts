@@ -1,6 +1,7 @@
 // Acesso a dados da gestão de usuários (spec 002, T011). Só Prisma e SQL, sem regra: quem decide o que é
 // permitido é o `servico.ts`. Tudo que grava recebe uma TRANSAÇÃO. Ordem de travas do plano, sempre a
-// mesma: administradores (`pg_advisory_xact_lock`) → linha do usuário → linhas de `token` e `sessao`.
+// mesma: administradores OU envios de quem age (`pg_advisory_xact_lock`; nunca as duas, nunca duas de envios)
+// → linha do usuário → linhas de `token` e `sessao`.
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 
 type Cliente = PrismaClient | Prisma.TransactionClient;

@@ -261,9 +261,9 @@ Os quatro revisores olharam T010 a T013 em 30/11/2026. Backend e performance apr
 
 **Troca de e-mail × troca de senha (Alto, segurança).** Quem tem a senha da vítima pode pedir a troca do e-mail para um endereço dele. A vítima recebe o aviso e faz o que ele manda: troca a senha. Antes, isso não matava o link de confirmação, e o atacante confirmava a troca depois e ficava com a conta. Agora **redefinir e trocar a senha invalidam também a troca de e-mail pendente** (RN15, CA1.6b e CA1.13 atualizados na spec).
 
-**CA4.3 sem teste (Alto, qualidade).** O critério tinha passado de tarefa em tarefa sem ganhar teste. Agora vinte rodadas de "reenviar o convite e aceitar o link antigo ao mesmo tempo" terminam sempre num de dois estados: o aceite venceu (conta ativa, uma sessão, nenhum convite vivo, reenvio recusado) ou o reenvio venceu (link antigo morto, um convite vivo, nenhuma sessão).
+**CA4.3 sem teste (Alto, qualidade).** O critério tinha passado de tarefa em tarefa sem ganhar teste. Agora vinte rodadas de "reenviar o convite e aceitar o link antigo ao mesmo tempo" só aceitam dois estados finais: o aceite venceu (conta ativa, uma sessão, nenhum convite vivo, reenvio recusado) ou o reenvio venceu (link antigo morto, um convite vivo, nenhuma sessão). Na prática o reenvio vence quase sempre, porque o aceite calcula o hash antes de travar; forçar a outra ordem com uma barreira ficou para a T014.
 
-**Prazo da transação (Médio, performance).** Desativar, excluir e reenviar esperam duas travas em série, cada uma até o `lock_timeout` de 3 s, e o prazo padrão do Prisma (5 s) encerrava a transação com P2028, que virava 500. O prazo da transação passou a **8 s** (abaixo dos 10 s de `idle_in_transaction_session_timeout`) e o **P2028 vira 503**.
+**Prazo da transação (Médio, performance).** Desativar, excluir, rebaixar, reenviar, desbloquear com link e pedir troca de e-mail esperam duas travas em série, cada uma até o `lock_timeout` de 3 s, e o prazo padrão do Prisma (5 s) encerrava a transação com P2028, que virava 500. O prazo da transação passou a **8 s** e o **P2028 vira 503** (inclusive "não conseguiu começar", com o pool cheio). O prazo é conferido entre comandos, não corta o que está rodando: no pior caso a conexão fica presa ~8 s + 5 s do `statement_timeout`. Medido pelo revisor: transação de 9 s dá P2028 em 9,1 s e 503; com o pool cheio, os pedidos novos recebem 503 em ~2 s e nenhuma conexão vaza.
 
 **Outros:**
 
@@ -273,5 +273,7 @@ Os quatro revisores olharam T010 a T013 em 30/11/2026. Backend e performance apr
 - `EMAIL_PROVEDOR=resend` sem `RESEND_API_KEY` falha, em vez de mandar o e-mail de produção ao Mailpit; a escolha do adaptador tem teste.
 - O serviço de instalação lê o banco por `instalacao.repositorio.ts`; rodar `criar-admin` de novo com outro nome corrige o nome da conta pendente.
 - Testes: o 503 da fila de hash em Minha conta devolve a tentativa; os testes de rota usam relógio parado e contador em vez de `Date.now` e `Math.random`; nada de `expect` dentro de `if`.
+
+**2ª rodada (30/11/2026): os quatro APROVARAM.** Backend (Médio) e segurança (Baixo) acharam a mesma corrida: se a dona troca ou redefine a senha enquanto o pedido de quem tem a senha roubada ainda calcula o hash, a transação dele seguia e emitia um link de troca de e-mail novo, ou gravava uma senha que ele conhece. Corrigido: **sob a trava da pessoa, trocar a senha e pedir troca de e-mail exigem que a sessão de quem pediu ainda exista** (os dois caminhos de troca de senha a apagam); senão, 401 `sessao_expirada`.
 
 O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
