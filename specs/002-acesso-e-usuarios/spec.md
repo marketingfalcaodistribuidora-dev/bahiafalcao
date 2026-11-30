@@ -119,6 +119,7 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - **CA3.9:** Dado um usuário com convite pendente, excluído ou sem senha, quando tenta entrar, então recebe a resposta genérica.
 - **CA3.10:** A **matriz de autorização** cobre todas as rotas desta fase com os cinco papéis (anônimo, editor, administrador, desativado e sessão expirada), com o status esperado em cada célula; nas rotas públicas, desativado e sessão expirada dão o mesmo que anônimo. Um teste à parte cobre "papel certo, sem token CSRF".
 - **CA3.11:** Dada a senha atual errada em "trocar senha" ou "trocar e-mail", então a resposta é 403 `senha_atual_incorreta`, nunca 401 (para a tela não mostrar "Você foi desconectado").
+- **CA3.11b:** Dado um pedido de "trocar senha" ou "trocar e-mail" em andamento, quando a sessão de quem pediu cai antes de gravar (a dona trocou ou redefiniu a senha no meio), então nada muda (nem a senha, nem link de troca de e-mail nasce) e a resposta é 401 `sessao_expirada`. (Review-gate do bloco C, 30/11/2026.)
 - **CA3.12:** Dada uma requisição com mais de um problema, então a ordem das respostas é: 401 (sessão), 403 (papel), 403 (origem e token), 400 (corpo).
 
 ### Concorrência
