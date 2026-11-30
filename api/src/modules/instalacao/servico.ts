@@ -12,7 +12,9 @@ import { registrarAtividade } from "../atividades/atividades.js";
 import { emitirToken } from "../auth/tokens.js";
 import type { EmailSender } from "../email/email.js";
 import { emailDeConvite, emailDeRedefinicao, mascararEmail, type ligacoesDaAdmin } from "../email/modelos.js";
+import { emailEmUso, gravarNome } from "../minha-conta/minha-conta.repositorio.js";
 import { travarAdministradores, inserirConvidado, travarParaAcao } from "../usuarios/usuarios.repositorio.js";
+import { buscarPorEmail, contarAdministradoresAtivos, convitesPendentesDeAdmin } from "./instalacao.repositorio.js";
 import { emailAsciiValido, nomeValido } from "../usuarios/validacao.js";
 
 const MINUTO_MS = 60 * 1000;
@@ -63,14 +65,10 @@ export function criarServicoDeInstalacao({
         resultado = await banco.$transaction(async (tx) => {
           // A mesma trava dos administradores: duas instalações ao mesmo tempo se enfileiram.
           await travarAdministradores(tx);
-          const ativos = await tx.usuario.count({ where: { papel: "admin", situacao: "ativo" } });
-          if (ativos > 0)
+          if ((await contarAdministradoresAtivos(tx)) > 0)
             throw new ErroDeInstalacao("Já existe um Administrador ativo. Use o convite da administração.");
 
-          const pendentes = await tx.usuario.findMany({
-            where: { papel: "admin", situacao: "convidado" },
-            select: { id: true, email: true },
-          });
+          const pendentes = await convitesPendentesDeAdmin(tx);
           const doMesmoEmail = pendentes.find((p) => p.email === endereco);
           if (pendentes.length > 0 && !doMesmoEmail) {
             throw new ErroDeInstalacao(
@@ -84,8 +82,10 @@ export function criarServicoDeInstalacao({
             id = doMesmoEmail.id;
             situacao = "reenviado";
             await travarParaAcao(tx, id);
+            // Antes de existir um Administrador, rodar de novo é o único jeito de corrigir o nome.
+            await gravarNome(tx, { id, nome: nomeLimpo });
           } else {
-            if ((await tx.usuario.count({ where: { email: endereco } })) > 0) {
+            if (await emailEmUso(tx, endereco)) {
               throw new ErroDeInstalacao("Este e-mail já pertence a outra conta.");
             }
             ({ id } = await inserirConvidado(tx, {
@@ -145,10 +145,7 @@ export function criarServicoDeInstalacao({
       const agora = agoraDate();
 
       const alvo = await banco.$transaction(async (tx) => {
-        const pessoa = await tx.usuario.findUnique({
-          where: { email: endereco },
-          select: { id: true, nome: true, papel: true, situacao: true },
-        });
+        const pessoa = await buscarPorEmail(tx, endereco);
         if (pessoa?.papel !== "admin" || pessoa.situacao !== "ativo" || !pessoa.nome) {
           throw new ErroDeInstalacao("Não há Administrador ativo com esse e-mail.");
         }

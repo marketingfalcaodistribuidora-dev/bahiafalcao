@@ -125,6 +125,16 @@ describe("criar-admin (CA1.1, D26)", () => {
     ).toBe(1);
   });
 
+  it("rodar de novo com outro nome corrige o nome da conta pendente, e o e-mail usa o nome corrigido", async () => {
+    await servico.criarAdmin({ nome: "Maria da Silva", email: "maria.silva@exemplo.com" });
+    montar();
+
+    await servico.criarAdmin({ nome: "Maria Souza", email: "maria.silva@exemplo.com" });
+
+    expect((await usuarioDe("maria.silva@exemplo.com"))?.nome).toBe("Maria Souza");
+    expect(email.enviadas[0]?.texto).toContain("Maria Souza");
+  });
+
   it("e-mail NOVO enquanto há outro convite pendente de Administrador: recusado, sem criar ninguém", async () => {
     await servico.criarAdmin({ nome: "Maria da Silva", email: "maria.silva@exemplo.com" });
 
