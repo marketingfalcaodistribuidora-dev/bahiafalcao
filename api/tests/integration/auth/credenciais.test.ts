@@ -17,6 +17,7 @@ import { FilaDeTarefas } from "../../../src/modules/email/fila-de-tarefas.js";
 import { EmailDeMemoria } from "../../../src/modules/email/memoria.js";
 import { ligacoesDaAdmin } from "../../../src/modules/email/modelos.js";
 import { criarLogDeSeguranca } from "../../../src/modules/seguranca/seguranca.js";
+import { criarServicoDeUsuarios } from "../../../src/modules/usuarios/servico.js";
 import { derivarSubchaves } from "../../../src/plugins/csrf.js";
 import { mascarar } from "../../../src/plugins/logs.js";
 import { criarBanco, type Banco } from "../../../src/shared/banco.js";
@@ -162,7 +163,7 @@ const pedido = (token: string, senha: string, extras: { cookieAntigo?: string; m
   ...(extras.cookieAntigo && { cookieAntigo: extras.cookieAntigo }),
 });
 
-describe("aceitar convite (CA1.2, CA2.5, CA4.2)", () => {
+describe("aceitar convite (CA1.2, CA2.5, CA4.2, CA4.3)", () => {
   it("a conta fica ativa com a senha nova, o link deixa de valer e a pessoa já entra", async () => {
     const pessoa = await convidado();
     const token = await link(pessoa.id, "convite");
@@ -230,6 +231,43 @@ describe("aceitar convite (CA1.2, CA2.5, CA4.2)", () => {
     expect(resultados.filter((r) => r instanceof ErroLinkInvalido)).toHaveLength(1);
     expect(await prisma().sessao.count({ where: { usuarioId: pessoa.id } })).toBe(1);
   });
+
+  it("reenviar o convite enquanto a pessoa aceita o link antigo: nunca os dois valem (CA4.3, 20 rodadas)", async () => {
+    const usuarios = criarServicoDeUsuarios({
+      banco: prisma(),
+      relogio,
+      configuracao,
+      email,
+      ligacoes: ligacoesDaAdmin(configuracao.urlDaAdmin),
+      seguranca: criarLogDeSeguranca(pino({ level: "silent" })),
+      filaDeEnvio,
+    });
+    const quemReenvia = await criarUsuarioNoBanco(prisma(), { papel: "admin", senhaHash: hashDaSenha });
+    const nome = (resultado: PromiseSettledResult<unknown>) =>
+      resultado.status === "fulfilled" ? "ok" : (resultado.reason as Error).constructor.name;
+
+    for (let rodada = 0; rodada < 20; rodada++) {
+      const pessoa = await convidado();
+      const antigo = await link(pessoa.id, "convite");
+
+      const [aceite, reenvio] = await Promise.allSettled([
+        servico.aceitarConvite(pedido(antigo, NOVA_SENHA)),
+        usuarios.reenviarConvite({ id: pessoa.id, por: quemReenvia.id, ip: undefined }),
+      ]);
+
+      // Ou o aceite venceu (conta ativa, uma sessão, nenhum convite vivo e o reenvio recusado), ou o reenvio
+      // venceu (o link antigo morreu, a pessoa segue convidada com um só convite vivo e nenhuma sessão).
+      const depois = await prisma().usuario.findUniqueOrThrow({ where: { id: pessoa.id } });
+      const vivos = await prisma().token.count({
+        where: { usuarioId: pessoa.id, tipo: "convite", usadoEm: null, invalidadoEm: null },
+      });
+      const sessoes = await prisma().sessao.count({ where: { usuarioId: pessoa.id } });
+      expect([
+        ["ok", "ErroAcaoNaoPermitida", "ativo", 0, 1],
+        ["ErroLinkInvalido", "ok", "convidado", 1, 0],
+      ]).toContainEqual([nome(aceite), nome(reenvio), depois.situacao, vivos, sessoes]);
+    }
+  }, 90_000);
 });
 
 describe("link inválido: a mesma resposta, sem calcular hash (CA2.5, CA2.9, CA5.9)", () => {
