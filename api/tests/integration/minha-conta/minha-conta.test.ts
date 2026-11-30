@@ -26,6 +26,7 @@ import {
   ErroMuitasRequisicoes,
   ErroNaoEncontrado,
   ErroSenhaAtualIncorreta,
+  ErroSessaoExpirada,
 } from "../../../src/shared/erros.js";
 import { configuracaoDeTeste } from "../../unit/app/apoio-app.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
@@ -65,14 +66,14 @@ class FilaSemPrazo extends FilaDeHash {
   }
 }
 
-/** A pessoa é desativada por um Administrador enquanto o hash da senha atual roda. */
-class FilaQueDesativaNoMeio extends FilaDeHash {
-  constructor(private readonly usuarioId: () => string) {
+/** Outra coisa acontece no banco enquanto o hash roda (um Administrador desativa, a dona troca a senha...). */
+class FilaComEfeitoNoMeio extends FilaDeHash {
+  constructor(private readonly efeito: () => Promise<unknown>) {
     super({ concorrencia: 2, hashesPorSegundo: 1000, relogio });
   }
   override async executar<T>(tarefa: () => Promise<T>, bilhete?: () => void): Promise<T> {
     const resultado = await super.executar(tarefa, bilhete);
-    await prisma().usuario.update({ where: { id: this.usuarioId() }, data: { situacao: "desativado" } });
+    await this.efeito();
     return resultado;
   }
 }
@@ -332,6 +333,19 @@ describe("trocar a senha (CA1.13, CA3.11, CA5.10)", () => {
     expect(depois.senhaHash).toBe(hashDaSenha);
   });
 
+  it("a sessão de quem pediu cai durante os hashes (a dona redefiniu a senha): a senha não muda", async () => {
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+    montar({ filaDeHash: new FilaComEfeitoNoMeio(() => prisma().sessao.deleteMany({ where: { id: sessao.id } })) });
+
+    const erro = await falhaDe(
+      servico.trocarSenha({ ...eu(quem.id, sessao.id), senhaAtual: SENHA, senhaNova: NOVA_SENHA }),
+    );
+
+    expect(erro).toBeInstanceOf(ErroSessaoExpirada);
+    expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).senhaHash).toBe(hashDaSenha);
+  });
+
   it("usa dois hashes, um depois do outro: conferir a atual e gerar a nova (nunca aninhados)", async () => {
     const quem = await pessoa();
     const { sessao } = await sessaoDe(quem.id);
@@ -442,11 +456,13 @@ describe("trocar o e-mail (CA1.13b, CA1.13c, CA1.13d, CA4.7, CA5.10, CA5.11)", (
   });
 
   it("desativada enquanto a senha atual é conferida: nenhum link de troca nasce e nada é enviado", async () => {
-    let alvo = "";
-    montar({ filaDeHash: new FilaQueDesativaNoMeio(() => alvo) });
     const quem = await pessoa();
-    alvo = quem.id;
     const { sessao } = await sessaoDe(quem.id);
+    montar({
+      filaDeHash: new FilaComEfeitoNoMeio(() =>
+        prisma().usuario.update({ where: { id: quem.id }, data: { situacao: "desativado" } }),
+      ),
+    });
 
     const erro = await falhaDe(
       servico.editar({ ...eu(quem.id, sessao.id), emailNovo: "novo@exemplo.com", senhaAtual: SENHA }),
@@ -454,6 +470,21 @@ describe("trocar o e-mail (CA1.13b, CA1.13c, CA1.13d, CA4.7, CA5.10, CA5.11)", (
     await depoisDosEnvios();
 
     expect(erro).toBeInstanceOf(ErroNaoEncontrado);
+    expect(await prisma().token.count({ where: { usuarioId: quem.id, tipo: "trocar_email" } })).toBe(0);
+    expect(email.enviadas).toHaveLength(0);
+  });
+
+  it("a sessão de quem pediu cai enquanto a senha atual é conferida (a dona trocou a senha): nenhum link de troca nasce", async () => {
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+    montar({ filaDeHash: new FilaComEfeitoNoMeio(() => prisma().sessao.deleteMany({ where: { id: sessao.id } })) });
+
+    const erro = await falhaDe(
+      servico.editar({ ...eu(quem.id, sessao.id), emailNovo: "invasor@exemplo.com", senhaAtual: SENHA }),
+    );
+    await depoisDosEnvios();
+
+    expect(erro).toBeInstanceOf(ErroSessaoExpirada);
     expect(await prisma().token.count({ where: { usuarioId: quem.id, tipo: "trocar_email" } })).toBe(0);
     expect(email.enviadas).toHaveLength(0);
   });

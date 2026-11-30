@@ -20,6 +20,7 @@ import {
   ErroMuitasRequisicoes,
   ErroNaoEncontrado,
   ErroSenhaAtualIncorreta,
+  ErroSessaoExpirada,
 } from "../../shared/erros.js";
 import type { Relogio } from "../../shared/relogio.js";
 import { registrarAtividade } from "../atividades/atividades.js";
@@ -34,6 +35,7 @@ import {
   revogarTodasAsSessoes,
   type SessaoListada,
 } from "../auth/sessoes.js";
+import { sessaoExiste } from "../auth/sessoes.repositorio.js";
 import {
   FORMATO_DO_TOKEN,
   consultarLink,
@@ -232,6 +234,11 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
           // senha atual era conferida, o link não nasce (a desativação já invalidou os outros).
           const travada = await travarUsuario(tx, linha.id);
           if (travada?.situacao !== "ativo") throw new ErroNaoEncontrado();
+          // Se a dona trocou ou redefiniu a senha enquanto a senha atual era conferida, esta sessão caiu
+          // junto com a troca pendente: o link novo não pode nascer depois disso.
+          if (!(await sessaoExiste(tx, { usuarioId: linha.id, sessaoId: quem.sessaoId }))) {
+            throw new ErroSessaoExpirada();
+          }
           const enviados = await contarEnviosDe(tx, {
             usuarioId: linha.id,
             desde: new Date(agora.getTime() - HORA_MS),
@@ -291,6 +298,10 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
       await banco.$transaction(async (tx) => {
         const travada = await travarUsuario(tx, linha.id);
         if (travada?.situacao !== "ativo") throw new ErroNaoEncontrado();
+        // A senha mudou por outro caminho durante os hashes (esta sessão caiu junto): não sobrescrever.
+        if (!(await sessaoExiste(tx, { usuarioId: linha.id, sessaoId: quem.sessaoId }))) {
+          throw new ErroSessaoExpirada();
+        }
         await gravarSenha(tx, { usuarioId: linha.id, senhaHash, agora, ativar: false });
         // Também a troca de e-mail pendente: se foi pedida por quem roubou a senha, trocar a senha a cancela.
         await invalidarTokensDoUsuario(tx, { usuarioId: linha.id, agora, tipos: ["redefinir_senha", "trocar_email"] });
