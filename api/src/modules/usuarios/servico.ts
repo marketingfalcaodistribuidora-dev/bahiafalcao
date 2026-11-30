@@ -37,6 +37,7 @@ import {
   lerQuemAge,
   listarPagina,
   marcarComoExcluido,
+  temConviteVigente,
   travarAdministradores,
   travarEnviosDe,
   travarParaAcao,
@@ -273,7 +274,9 @@ export function criarServicoDeUsuarios(dependencias: DependenciasDeUsuarios): Se
         const campos = [nome !== undefined && "nome", papel && "papel"].filter(Boolean).join(",");
         await atividade(tx, { por, ip }, "usuario_editado", id, { campos, ...(papel && { papel }) });
         const depois: LinhaDoUsuario = { ...linha, ...(nome !== undefined && { nome }), ...(papel && { papel }) };
-        return { usuario: paraSaida(depois, agora) };
+        // Para quem ainda não aceitou, a situação mostrada depende de o convite ainda valer.
+        const conviteVigente = linha.situacao === "convidado" && (await temConviteVigente(tx, { id, agora }));
+        return { usuario: paraSaida(depois, agora, conviteVigente) };
       });
     },
 

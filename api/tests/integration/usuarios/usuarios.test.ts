@@ -395,6 +395,25 @@ describe("editar (CA1.9, CA3.8)", () => {
     expect(await prisma().atividade.count({ where: { alvoId: alvo.id, acao: "usuario_editado" } })).toBe(1);
   });
 
+  it("editar quem tem convite ainda válido devolve a situação convite_pendente", async () => {
+    const quem = await admin();
+    const { usuario: convidada } = await servico.convidar(pedidoDeConvite(quem.id));
+
+    const { usuario } = await servico.editar({ id: convidada.id, por: quem.id, nome: "Nome Corrigido", ip: undefined });
+
+    expect(usuario.situacao).toBe("convite_pendente");
+  });
+
+  it("editar quem tem convite vencido devolve a situação convite_expirado", async () => {
+    const quem = await admin();
+    const { usuario: convidada } = await servico.convidar(pedidoDeConvite(quem.id));
+    agora += 8 * DIA;
+
+    const { usuario } = await servico.editar({ id: convidada.id, por: quem.id, nome: "Nome Corrigido", ip: undefined });
+
+    expect(usuario.situacao).toBe("convite_expirado");
+  });
+
   it("ninguém rebaixa a si mesmo (mas pode mudar o próprio nome)", async () => {
     const quem = await admin();
 
