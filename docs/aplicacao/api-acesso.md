@@ -182,7 +182,7 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 **O que cada uma faz no sucesso:**
 
 - **Aceitar convite:** a pessoa fica ativa com a senha nova, a sessão do cookie antigo (se havia) é apagada, nasce uma sessão nova e ela já entra (`convite_aceito` em `atividade`). "Manter conectado" vale como no login.
-- **Redefinir senha:** além disso, **todas as sessões são encerradas**, os outros links de redefinição morrem (CA1.6b), a contagem de erros e o bloqueio são zerados (a redefinição funciona com a conta bloqueada, CA1.11b) e o aviso "sua senha foi alterada" sai **depois** da resposta, pela fila (`senha_redefinida` em `atividade`). Falha de e-mail não muda a resposta.
+- **Redefinir senha:** além disso, **todas as sessões são encerradas**, os outros links de redefinição e a troca de e-mail pendente morrem (CA1.6b), a contagem de erros e o bloqueio são zerados (a redefinição funciona com a conta bloqueada, CA1.11b) e o aviso "sua senha foi alterada" sai **depois** da resposta, pela fila (`senha_redefinida` em `atividade`). Falha de e-mail não muda a resposta.
 
 **"Esqueci a senha"** responde **202 sempre**, com o mesmo corpo para e-mail que existe e que não existe, **antes de qualquer consulta ao banco ou envio** (CA7.2): a rota só agenda o trabalho na fila (faixa `esqueci`, no máximo 20 esperando) e volta. O trabalho: acha a pessoa (só conta ativa; conta bloqueada também, porque redefinir é o caminho de volta), e, **sob a trava da pessoa**, conta os pedidos da última hora e emite o link. No máximo **3 pedidos por hora** por e-mail (CA5.2); dez pedidos ao mesmo tempo geram um único link vivo e no máximo 3 e-mails. O e-mail sai por outra fila (envio); se o serviço de e-mail estiver fora, a resposta é a mesma e só o log de segurança registra `email_falhou`, sem o endereço (CA6.2). Convite pendente, desativada ou inexistente: nada é enviado e nada diferente é respondido.
 
@@ -212,7 +212,7 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 
 **Excluir (LGPD, CA1.12, CA1.12b):** apaga os links (inclusive o e-mail novo de uma troca pendente) e as sessões, e zera nome, e-mail e hash da senha; o `id` fica e o histórico (`atividade`, que nunca leva nome nem e-mail) segue apontando para ele. Uma varredura de `usuario`, `token`, `sessao` e `atividade` não acha mais nenhum dado da pessoa, e o e-mail liberado pode ser convidado de novo.
 
-**Registro:** `convite_enviado`, `convite_reenviado`, `convite_link_exibido`, `usuario_editado`, `usuario_desativado`, `usuario_reativado`, `usuario_desbloqueado` e `usuario_excluido`, com quem fez, quando, o alvo e o IP, na mesma transação da ação.
+**Registro:** `convite_enviado`, `convite_reenviado`, `convite_link_exibido`, `usuario_editado`, `usuario_desativado`, `usuario_reativado`, `usuario_desbloqueado` (e `link_de_senha_enviado`, quando o link vai por e-mail) e `usuario_excluido`, com quem fez, quando, o alvo e o IP, na mesma transação da ação.
 
 ## Minha conta (T012)
 
@@ -230,7 +230,7 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 
 **A senha atual (CA3.11, CA5.10).** Pedida para trocar a senha e para trocar o e-mail, passa pela fila de hash e conta nas **mesmas tentativas do login**: a tentativa é reservada antes do hash, errar é **403** `senha_atual_incorreta` (nunca 401, para a tela não mostrar "Você foi desconectado"), e no limite a conta bloqueia: a sexta tentativa, até com a senha certa, é **423** sem calcular hash, e o bloqueio gera a linha de auditoria e o aviso por e-mail, como no login. Um 503 da fila devolve a tentativa. Acertar zera a contagem. Trocar o e-mail **sem** `senhaAtual` é 400 no campo `senhaAtual`.
 
-**Trocar a senha (CA1.13).** As regras da senha nova são conferidas antes de qualquer hash (400 no campo `senhaNova`, sem gastar tentativa). Depois vêm **dois hashes, um depois do outro** (conferir a atual, gerar a nova), nunca aninhados e nunca dentro de transação. Uma transação curta trava a pessoa, grava a senha, mata os links de redefinição pendentes e encerra as **outras** sessões; a atual continua, e o cookie da resposta nunca é o de apagar. O aviso "sua senha foi alterada" sai depois da resposta.
+**Trocar a senha (CA1.13).** As regras da senha nova são conferidas antes de qualquer hash (400 no campo `senhaNova`, sem gastar tentativa). Depois vêm **dois hashes, um depois do outro** (conferir a atual, gerar a nova), nunca aninhados e nunca dentro de transação. Uma transação curta trava a pessoa, grava a senha, mata os links de redefinição e a troca de e-mail pendentes e encerra as **outras** sessões; a atual continua, e o cookie da resposta nunca é o de apagar. O aviso "sua senha foi alterada" sai depois da resposta.
 
 **Trocar o e-mail (CA1.13b a CA1.13d, CA4.7).** Nada muda até a confirmação no endereço **novo**: o pedido grava um link (um só pendente por pessoa; pedir de novo invalida o anterior), manda o link de confirmação ao endereço novo e um aviso ao endereço **antigo** (com o novo mascarado). Se o e-mail já é de outra pessoa, inclusive convidada ou desativada, é 409 no campo `emailNovo`. Conta no teto de e-mails por hora (429, nenhum e-mail sai). **Confirmar:** uma consulta barata valida o link, e uma transação trava a pessoa, consome o link, troca o e-mail, invalida os outros links e **derruba todas as sessões** (a confirmação vem do e-mail, sem sessão própria), e o endereço antigo recebe o aviso da troca. A unicidade vale na confirmação: se alguém recebeu esse e-mail em convite no meio do caminho, é 409 e **nada é gasto**. Link usado, vencido, inexistente, de outro tipo ou fora do formato: 400 `link_invalido`, sempre igual.
 
@@ -254,3 +254,24 @@ Na VPS, com a API já compilada, usam-se `criar-admin:prod` e `recuperar-admin:p
 **Registro (CA7.7):** `criar_admin_cli` e `recuperar_admin_cli` em `atividade`, com `usuario_id` **nulo** (é um comando de instalação), o alvo e nada de nome, e-mail nem link.
 
 **Saída segura:** código 0 deu certo, 2 argumentos errados, 1 qualquer outra falha. Um erro inesperado mostra só o **nome** do erro (a mensagem pode trazer o endereço do banco ou um e-mail); configuração inválida mostra só o nome da variável. Um teste roda os comandos como processo, contra um falso Mailpit, e confere que a saída nunca traz link, token, endereço do banco nem o e-mail inteiro.
+
+## Correções do review-gate do bloco C
+
+Os quatro revisores olharam T010 a T013 em 30/11/2026. Backend e performance aprovaram; segurança e qualidade reprovaram, com um Alto cada. Tudo o que era Alto ou Médio foi corrigido, com teste antes (ou, onde o código já estava certo e faltava a prova, com o teste visto vermelho por uma mutação temporária).
+
+**Troca de e-mail × troca de senha (Alto, segurança).** Quem tem a senha da vítima pode pedir a troca do e-mail para um endereço dele. A vítima recebe o aviso e faz o que ele manda: troca a senha. Antes, isso não matava o link de confirmação, e o atacante confirmava a troca depois e ficava com a conta. Agora **redefinir e trocar a senha invalidam também a troca de e-mail pendente** (RN15, CA1.6b e CA1.13 atualizados na spec).
+
+**CA4.3 sem teste (Alto, qualidade).** O critério tinha passado de tarefa em tarefa sem ganhar teste. Agora vinte rodadas de "reenviar o convite e aceitar o link antigo ao mesmo tempo" terminam sempre num de dois estados: o aceite venceu (conta ativa, uma sessão, nenhum convite vivo, reenvio recusado) ou o reenvio venceu (link antigo morto, um convite vivo, nenhuma sessão).
+
+**Prazo da transação (Médio, performance).** Desativar, excluir e reenviar esperam duas travas em série, cada uma até o `lock_timeout` de 3 s, e o prazo padrão do Prisma (5 s) encerrava a transação com P2028, que virava 500. O prazo da transação passou a **8 s** (abaixo dos 10 s de `idle_in_transaction_session_timeout`) e o **P2028 vira 503**.
+
+**Outros:**
+
+- Editar quem tem convite válido mostra `convite_pendente` (mostrava sempre `convite_expirado`).
+- O pedido de troca de e-mail **trava a pessoa** depois da trava de envios e recusa quem foi desativado enquanto a senha atual era conferida; com nome e e-mail juntos, grava também `nome_alterado`.
+- **Desbloquear com link de senha conta no teto de e-mails por hora**: a ação grava `link_de_senha_enviado`, que entra na contagem (CA5.11 atualizado).
+- `EMAIL_PROVEDOR=resend` sem `RESEND_API_KEY` falha, em vez de mandar o e-mail de produção ao Mailpit; a escolha do adaptador tem teste.
+- O serviço de instalação lê o banco por `instalacao.repositorio.ts`; rodar `criar-admin` de novo com outro nome corrige o nome da conta pendente.
+- Testes: o 503 da fila de hash em Minha conta devolve a tentativa; os testes de rota usam relógio parado e contador em vez de `Date.now` e `Math.random`; nada de `expect` dentro de `if`.
+
+O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).

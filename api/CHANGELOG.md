@@ -23,7 +23,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 
 - Login e logout (`POST /api/admin/login` e `/logout`): bloqueio com a tentativa reservada antes do hash (também para e-mail que não existe), hash falso, sessão nova, cookie `__Host-sessao`, registro em `atividade` e log de segurança separado; o mascarador de log cobre link, e-mail, CSRF, hash e segredo (T009).
 
-### Adicionado (bloco C: T010)
+### Adicionado (bloco C: T010 a T013)
 
 - Aceitar convite, "esqueci a senha" e redefinir senha (`POST /api/admin/aceitar-convite`, `/esqueci-senha` e `/redefinir-senha`): link validado por consulta barata antes de qualquer hash, senha fraca não gasta o link, consumo atômico sob a trava da pessoa, redefinir encerra as outras sessões e os outros links e avisa depois da resposta, "esqueci" responde 202 antes de qualquer trabalho e limita a 3 pedidos por hora por e-mail.
 
@@ -32,6 +32,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - Minha conta (`/api/admin/minha-conta`): nome, senha (a atual conta nas tentativas do login, 403 e 423), troca de e-mail com confirmação no endereço novo e avisos ao antigo, aparelhos (listar, desconectar, sair de todos os outros) e `POST /confirmar-troca-email` (T012).
 
 - Comandos de instalação `criar-admin` e `recuperar-admin` (`npm run criar-admin -w api -- --nome … --email …`): primeiro Administrador com convite pendente (se o e-mail falha, o comando falha sem mostrar o link e rodar de novo reenvia) e link de redefinição para um Administrador ativo; a saída nunca traz link, token nem senha; registro em `atividade` sem pessoa (T013).
+
+### Corrigido (review-gate do bloco C)
+
+- Redefinir ou trocar a senha cancela a troca de e-mail pendente: quem pediu a troca com a senha roubada não a confirma depois que a dona troca a senha (RN15).
+- A transação da administração tem prazo de 8 s (cabem duas esperas de trava de 3 s) e o P2028 do Prisma vira 503, não 500.
+- Editar quem tem convite válido mostra `convite_pendente` (mostrava `convite_expirado`).
+- O pedido de troca de e-mail trava a pessoa e recusa quem foi desativado no meio; nome e e-mail juntos gravam `nome_alterado`.
+- Desbloquear com link de senha conta no teto de e-mails por hora (`link_de_senha_enviado`).
+- `EMAIL_PROVEDOR=resend` sem chave falha em vez de mandar ao Mailpit; a escolha do adaptador tem teste.
+- O serviço de instalação lê o banco por repositório; rodar `criar-admin` de novo com outro nome corrige o nome.
+- Testes: CA4.3 (reenviar e aceitar ao mesmo tempo), 503 da fila de hash em Minha conta, relógio parado nos testes de rota.
 
 ### Corrigido (review-gate do bloco B)
 
