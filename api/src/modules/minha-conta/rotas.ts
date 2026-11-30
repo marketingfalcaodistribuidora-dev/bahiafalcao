@@ -61,6 +61,14 @@ export function registrarRotasDeMinhaConta(
 ): void {
   const rotas = app.withTypeProvider<ZodTypeProvider>();
   const logado = { bodyLimit: LIMITE_DO_CORPO, config: { acesso: "logado" as const } };
+  // O limite por IP das rotas de acesso (RN22, CA5.3), antes de qualquer hash. Também nas duas rotas que conferem
+  // a senha atual: com a senha certa, uma pessoa sozinha ocupava o teto global de hashes (review-gate C).
+  const limiteDeAcesso = {
+    max: configuracao.limiteAcessoPorIp,
+    timeWindow: QUINZE_MINUTOS,
+    keyGenerator: (pedido: { ip: string }) => chaveDoIp(pedido.ip),
+  };
+  const logadoComLimite = { ...logado, config: { ...logado.config, rateLimit: limiteDeAcesso } };
 
   rotas.get(
     "/api/admin/minha-conta",
@@ -81,7 +89,7 @@ export function registrarRotasDeMinhaConta(
   rotas.put(
     "/api/admin/minha-conta",
     {
-      ...logado,
+      ...logadoComLimite,
       schema: {
         body: z
           .strictObject({
@@ -110,7 +118,7 @@ export function registrarRotasDeMinhaConta(
   rotas.put(
     "/api/admin/minha-conta/senha",
     {
-      ...logado,
+      ...logadoComLimite,
       schema: {
         body: z.strictObject({ senhaAtual: senhaDoCorpo, senhaNova: senhaDoCorpo }),
         response: { 204: z.null() },
@@ -180,11 +188,7 @@ export function registrarRotasDeMinhaConta(
       bodyLimit: LIMITE_DO_CORPO,
       config: {
         acesso: "publico",
-        rateLimit: {
-          max: configuracao.limiteAcessoPorIp,
-          timeWindow: QUINZE_MINUTOS,
-          keyGenerator: (pedido: { ip: string }) => chaveDoIp(pedido.ip),
-        },
+        rateLimit: limiteDeAcesso,
       },
       schema: { body: z.strictObject({ token: z.string().min(1).max(64) }), response: { 204: z.null() } },
     },
