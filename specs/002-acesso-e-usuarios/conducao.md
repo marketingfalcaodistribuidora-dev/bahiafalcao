@@ -8,7 +8,7 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 - **Última etapa:** review-gate do bloco C aprovado na 2ª rodada (30/11/2026); mudanças de regra aprovadas pelo responsável (`f2c2afd`)
 - **Próxima etapa:** T014 Matriz e varreduras (com os itens "vindos do review-gate C" e "da 2ª rodada")
 - **Esperando o responsável:** nada
-- **Alheios (nunca commitar):** `frontend/src/app/links/page.test.tsx`, `frontend/src/lib/seo.test.ts`, `frontend/src/lib/site.ts` (troca do Instagram no site) e `vercel-github-email.txt`
+- **Alheios (nunca commitar):** `frontend/src/app/links/page.test.tsx`, `frontend/src/lib/seo.test.ts`, `frontend/src/lib/site.ts` (troca do Instagram no site)
 - **Bloqueante antes de qualquer merge:** T015 (limpeza de `tentativa_desconhecida`)
 - **Última verificação verde:** `e644a8b` (lint, tipos, 1.157 testes na suíte completa antes; Minha conta e auth reexecutados depois: 229 passando)
 
