@@ -228,6 +228,19 @@ describe("trocar a senha (CA1.13, CA3.11, CA5.10)", () => {
     expect(await prisma().atividade.count({ where: { usuarioId: quem.id, acao: "senha_alterada" } })).toBe(1);
   });
 
+  it("cancela a troca de e-mail pendente: o link de confirmação deixa de valer e o e-mail não muda (RN15)", async () => {
+    // Quem roubou a senha pede a troca para um e-mail dele; a dona recebe o aviso e troca a senha.
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+    const token = await link(quem.id, "trocar_email", "invasor@exemplo.com");
+
+    await servico.trocarSenha({ ...eu(quem.id, sessao.id), senhaAtual: SENHA, senhaNova: NOVA_SENHA });
+    const erro = await falhaDe(servico.confirmarTrocaDeEmail({ token, ip: undefined, requisicaoId: undefined }));
+
+    expect(erro).toBeInstanceOf(ErroLinkInvalido);
+    expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).email).toBe(quem.email);
+  });
+
   it("senha atual errada: ErroSenhaAtualIncorreta (403, nunca 401), nada muda, e conta no bloqueio do login", async () => {
     const quem = await pessoa();
     const { sessao } = await sessaoDe(quem.id);

@@ -285,7 +285,8 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
         const travada = await travarUsuario(tx, linha.id);
         if (travada?.situacao !== "ativo") throw new ErroNaoEncontrado();
         await gravarSenha(tx, { usuarioId: linha.id, senhaHash, agora, ativar: false });
-        await invalidarTokensDoUsuario(tx, { usuarioId: linha.id, agora, tipos: ["redefinir_senha"] });
+        // Também a troca de e-mail pendente: se foi pedida por quem roubou a senha, trocar a senha a cancela.
+        await invalidarTokensDoUsuario(tx, { usuarioId: linha.id, agora, tipos: ["redefinir_senha", "trocar_email"] });
         await revogarOutrasSessoes(tx, { usuarioId: linha.id, exceto: quem.sessaoId });
         await registrarAtividade(tx, { usuarioId: linha.id, acao: "senha_alterada", ip: quem.ip, agora });
       });

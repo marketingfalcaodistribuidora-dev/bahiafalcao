@@ -152,7 +152,7 @@ api/tests/                         unit/, integration/, security/ e fábricas de
 |---|---|---|---|
 | **Falsificação:** adivinhar senha, token ou sessão | contas | Argon2id; tokens e sessão de 256 bits, só o hash no banco; bloqueio 5/15/15 + limite por IP; sessão nova a cada login (fixação) | CA5.1, CA7.4, CA7.5 |
 | **Falsificação:** força bruta da senha atual com uma sessão roubada | contas | senha atual errada conta no bloqueio, 403 e depois 423 | CA5.10, CA3.11 |
-| **Falsificação:** sessão roubada troca o e-mail e toma a conta | contas | troca de e-mail exige senha atual; aviso ao antigo ao pedir e ao confirmar; confirmar apaga os tokens e derruba as outras sessões | CA1.13b a CA1.13d |
+| **Falsificação:** sessão roubada troca o e-mail e toma a conta | contas | troca de e-mail exige senha atual; aviso ao antigo ao pedir e ao confirmar; confirmar apaga os tokens e derruba as outras sessões; redefinir ou trocar a senha (o que o aviso manda fazer) invalida a troca pendente | CA1.13b a CA1.13d, CA1.6b |
 | **Falsificação:** CSRF e login CSRF | sessão | token HMAC por sessão + `Origin` exato nas autenticadas; só `Origin` nas públicas | CA3.6 |
 | **Adulteração:** mass assignment (virar admin pelo corpo) | papel e situação | `.strict()` em toda entrada; papel só por `PUT /usuarios/{id}` de Administrador | CA2.8, CA3.2 |
 | **Adulteração:** reuso ou corrida num link; link de pessoa desativada; senha fraca queimando o link | convites e senhas | `UPDATE` atômico com o estado esperado; desativar e excluir invalidam os tokens; regras de senha antes de consumir | CA4.2, CA2.9, CA5.9 |

@@ -394,6 +394,21 @@ describe("redefinir senha (CA1.6, CA1.6b, CA1.11b, CA7.10)", () => {
     ).toBe(0);
   });
 
+  it("cancela a troca de e-mail pendente: o link de confirmação deixa de valer (RN15, CA1.6b)", async () => {
+    // Quem roubou a senha pede a troca para um e-mail dele; a dona recebe o aviso e redefine a senha.
+    const pessoa = await ativo();
+    await link(pessoa.id, "trocar_email");
+    const token = await link(pessoa.id, "redefinir_senha");
+
+    await servico.redefinirSenha(pedido(token, NOVA_SENHA));
+
+    expect(
+      await prisma().token.count({
+        where: { usuarioId: pessoa.id, tipo: "trocar_email", usadoEm: null, invalidadoEm: null },
+      }),
+    ).toBe(0);
+  });
+
   it("funciona com a conta bloqueada e desbloqueia (CA1.11b)", async () => {
     const pessoa = await ativo({
       tentativasFalhas: 5,

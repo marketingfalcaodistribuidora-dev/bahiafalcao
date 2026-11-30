@@ -119,8 +119,14 @@ export function criarServicoDeCredenciais(dependencias: DependenciasDeCredenciai
       if (usado?.usuarioId !== achado.usuarioId) return null; // outra aba usou primeiro
       await gravarSenha(tx, { usuarioId: achado.usuarioId, senhaHash, agora, ativar: tipo === "convite" });
       if (tipo === "redefinir_senha") {
-        // Os outros links de redefinição morrem e todas as sessões são encerradas; a pessoa entra com uma nova.
-        await invalidarTokensDoUsuario(tx, { usuarioId: achado.usuarioId, agora, tipos: ["redefinir_senha"] });
+        // Os outros links de redefinição e a troca de e-mail pendente morrem (quem roubou a senha pode ter pedido
+        // a troca para um endereço dele: o aviso manda trocar a senha, e isso tem de fechar a porta), e todas as
+        // sessões são encerradas; a pessoa entra com uma nova.
+        await invalidarTokensDoUsuario(tx, {
+          usuarioId: achado.usuarioId,
+          agora,
+          tipos: ["redefinir_senha", "trocar_email"],
+        });
         await revogarTodasAsSessoes(tx, achado.usuarioId);
       } else if (pedido.cookieAntigo && FORMATO_DO_TOKEN.test(pedido.cookieAntigo)) {
         await apagarPorHash(tx, hashDoToken(pedido.cookieAntigo));
