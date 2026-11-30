@@ -20,6 +20,7 @@ docs/       especificacao.md (fonte das regras do catálogo), decisoes-em-aberto
 
 | Situação | Fluxo |
 |---|---|
+| Continuar uma spec em andamento ("seguir de onde parou", "tocar", "automatizar") | **`/conduzir`** (orquestrador: delega cada tarefa ao `executor-de-tarefa`, confere, roda o review-gate por bloco e para só nas decisões do responsável). `/loop /conduzir` para não parar entre respostas |
 | Funcionalidade nova, várias telas ou arquivos, regra de negócio, qualquer coisa da API | **SDD** → `/sdd-feature <descrição>` (spec, plan e tasks) e aprovação do responsável |
 | Qualquer lógica, bug ou mudança de comportamento | **TDD** → `/tdd-cycle ...` (teste falhando antes do código, sempre) |
 | Fim de tarefa ou funcionalidade da API | `/review-gate` (quatro revisores) |
@@ -73,11 +74,12 @@ Os comandos da API (`-w api`) estão no `api/CLAUDE.md`.
   - `frontend-reviewer` (só na fase do front do catálogo).
 - **API do catálogo, execução:**
   - `spec-writer`: escreve spec, plan e tasks;
-  - `test-writer`: escreve só os testes que falham.
+  - `test-writer`: escreve só os testes que falham;
+  - `executor-de-tarefa`: faz uma tarefa inteira com TDD (usado pelo `/conduzir`).
 
 ## Skills (`/nome`)
 
-- **Gerais:** `/sdd-feature`, `/tdd-cycle`, `/dependency-check`, `/verificar`.
+- **Gerais:** `/conduzir` (orquestrador; diário em `specs/NNN-*/conducao.md`, mostrado no início de cada sessão por um hook), `/sdd-feature`, `/tdd-cycle`, `/dependency-check`, `/verificar`.
 - **API:** `/secure-endpoint`, `/prisma-migration`, `/search-tuning`, `/review-gate`.
 - **Site:** `/implementar-secao`, `/nova-pagina`, `/auditoria-seo`, `/pre-deploy`.
 
