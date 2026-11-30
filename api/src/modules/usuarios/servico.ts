@@ -316,6 +316,11 @@ export function criarServicoDeUsuarios(dependencias: DependenciasDeUsuarios): Se
     async desbloquear({ id, por, enviarLinkDeSenha, ip }) {
       const agora = agoraDate();
       const { linha, token } = await banco.$transaction(async (tx) => {
+        if (enviarLinkDeSenha) {
+          // O link sai por e-mail: conta no teto de quem desbloqueia (trava de envios antes da linha).
+          await travarEnviosDe(tx, por);
+          await conferirTetoDeEmails(tx, { usuarioId: por, agora });
+        }
         const alvo = existente(await travarParaAcao(tx, id));
         if (alvo.situacao !== "ativo") throw nega("Só uma conta ativa pode ser desbloqueada.");
         await zerarBloqueio(tx, id);
@@ -328,6 +333,7 @@ export function criarServicoDeUsuarios(dependencias: DependenciasDeUsuarios): Se
             })
           : null;
         await atividade(tx, { por, ip }, "usuario_desbloqueado", id, { comLink: enviarLinkDeSenha });
+        if (emitido) await atividade(tx, { por, ip }, "link_de_senha_enviado", id);
         return { linha: alvo, token: emitido?.token ?? null };
       });
       if (token && linha.email && linha.nome) {

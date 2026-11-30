@@ -78,7 +78,7 @@ Todas sob `/api/admin`, só JSON, `bodyLimit` de **10 KB**, entrada `.strict()` 
 - "Convite expirado" na lista é: situação convidado **e nenhum token de convite ainda válido** (usa o relógio injetado), então continua certo depois da limpeza; total e página saem numa consulta só (`count(*) OVER()`), com `ORDER BY criado_em, id`.
 - **Comandos de instalação** (sem rota): `criar-admin --nome --email` e `recuperar-admin --email`. Ambos gravam `atividade` (ação `criar_admin_cli` e `recuperar_admin_cli`, `usuario_id` nulo), nunca imprimem link nem senha, e recusam o caso errado (`criar-admin` com e-mail novo enquanto existe outro convite pendente de Administrador, ou com Administrador ativo; `recuperar-admin` para quem não é Administrador ativo).
 - Em e-mails, `nome` com HTML ou quebra de linha: o Zod recusa quebra de linha, caractere de controle, `://` e `www.` (nada de link no e-mail oficial); o resto vai como texto puro.
-- O **teto de e-mails por hora** conta linhas de `atividade` da pessoa na última hora (`convite_enviado`, `convite_reenviado`, `troca_email_pedida`), então sobrevive a reinícios. `atividade` grava **uma linha por bloqueio**, não uma por tentativa (423 repetido não grava).
+- O **teto de e-mails por hora** conta linhas de `atividade` da pessoa na última hora (`convite_enviado`, `convite_reenviado`, `troca_email_pedida` e `link_de_senha_enviado`, gravada ao desbloquear com link), então sobrevive a reinícios. `atividade` grava **uma linha por bloqueio**, não uma por tentativa (423 repetido não grava).
 
 ## 3. Banco de dados
 
@@ -143,7 +143,7 @@ api/tests/                         unit/, integration/, security/ e fábricas de
 | `BLOQUEIO_TENTATIVAS` / `BLOQUEIO_JANELA_MIN` / `BLOQUEIO_PAUSA_MIN` | 5 / 15 / 15 | D3 |
 | `LIMITE_ACESSO_POR_IP` | 20 (por 15 min) | D24 |
 | `LIMITE_HASHES_POR_SEGUNDO` | 10 | teto global do trabalho de hash |
-| `LIMITE_EMAILS_POR_HORA` | 20 | por pessoa que dispara convite, reenvio ou troca de e-mail |
+| `LIMITE_EMAILS_POR_HORA` | 20 | por pessoa que dispara convite, reenvio, troca de e-mail ou link de senha ao desbloquear |
 | `UV_THREADPOOL_SIZE` | 8 | no ambiente de execução, não no código |
 
 ## 5. Riscos e ameaças (STRIDE resumido)

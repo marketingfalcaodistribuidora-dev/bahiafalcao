@@ -49,7 +49,10 @@ export async function travarEnviosDe(tx: Transacao, usuarioId: string): Promise<
   await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(2, hashtext(${usuarioId}))`);
 }
 
-/** Quantos e-mails esta pessoa disparou desde `desde` (convites, reenvios e trocas de e-mail). */
+/**
+ * Quantos e-mails esta pessoa disparou desde `desde` (convites, reenvios, trocas de e-mail e links de senha
+ * enviados ao desbloquear).
+ */
 export async function contarEnviosDe(
   tx: Transacao,
   { usuarioId, desde }: { usuarioId: string; desde: Date },
@@ -58,7 +61,7 @@ export async function contarEnviosDe(
     where: {
       usuarioId,
       criadoEm: { gt: desde },
-      acao: { in: ["convite_enviado", "convite_reenviado", "troca_email_pedida"] },
+      acao: { in: ["convite_enviado", "convite_reenviado", "troca_email_pedida", "link_de_senha_enviado"] },
     },
   });
 }

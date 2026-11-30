@@ -145,7 +145,7 @@ A Fase 0 já recusa (401) toda rota que não seja pública. Esta fase troca essa
 - **CA5.8:** Dado o trabalho de hash no limite (fila cheia ou espera acima do prazo), quando chega mais um login, aceitar convite, redefinição ou troca de senha, então a resposta é 503 `indisponivel` imediata, com `Retry-After`, sem calcular o hash, e o resto da API segue respondendo.
 - **CA5.9:** Dado um link inexistente, vencido ou de pessoa no estado errado, quando chega com uma senha, então não se calcula hash. Dada uma senha que não cumpre as regras, então o link **não** é consumido.
 - **CA5.10:** Dadas senhas atuais erradas seguidas em "trocar senha" ou "trocar e-mail", então elas contam nas mesmas tentativas do login, e no limite a conta bloqueia e essas rotas também respondem 423.
-- **CA5.11:** Dado o teto de e-mails por hora (convite, reenvio, troca de e-mail) de uma pessoa, quando é ultrapassado, então a ação é recusada com 429 e nenhum e-mail sai.
+- **CA5.11:** Dado o teto de e-mails por hora (convite, reenvio, troca de e-mail e link de senha enviado ao desbloquear; este último entrou no review-gate do bloco C, 30/11/2026) de uma pessoa, quando é ultrapassado, então a ação é recusada com 429 e nenhum e-mail sai.
 
 ### Falhas externas
 - **CA6.1:** Dado o serviço de e-mail fora do ar ao convidar, quando o Administrador convida, então o usuário nasce com convite pendente e a resposta avisa que o e-mail não saiu, trazendo o link para copiar.

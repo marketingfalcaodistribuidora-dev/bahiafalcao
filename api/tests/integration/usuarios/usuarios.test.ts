@@ -584,6 +584,37 @@ describe("desbloquear (CA1.11)", () => {
     expect(email.enviadas[0]?.texto).toMatch(/redefinir-senha#token=[A-Za-z0-9_-]{43}/);
   });
 
+  it("com `enviarLinkDeSenha`, conta no teto de e-mails por hora de quem desbloqueia (CA5.11)", async () => {
+    montar({ limiteEmailsPorHora: 2 });
+    const quem = await admin();
+    const alvo = await editor();
+    await servico.desbloquear({ id: alvo.id, por: quem.id, enviarLinkDeSenha: true, ip: undefined });
+    await servico.desbloquear({ id: alvo.id, por: quem.id, enviarLinkDeSenha: true, ip: undefined });
+    await filaDeEnvio.esvaziar(5000);
+
+    const erro = await falhaDe(
+      servico.desbloquear({ id: alvo.id, por: quem.id, enviarLinkDeSenha: true, ip: undefined }),
+    );
+    await filaDeEnvio.esvaziar(5000);
+
+    expect(erro).toBeInstanceOf(ErroMuitasRequisicoes);
+    expect(email.enviadas).toHaveLength(2);
+    expect(await prisma().atividade.count({ where: { usuarioId: quem.id, acao: "link_de_senha_enviado" } })).toBe(2);
+  });
+
+  it("sem `enviarLinkDeSenha`, o desbloqueio não conta no teto de e-mails", async () => {
+    montar({ limiteEmailsPorHora: 1 });
+    const quem = await admin();
+    const alvo = await editor();
+    await servico.convidar(pedidoDeConvite(quem.id));
+
+    const erro = await falhaDe(
+      servico.desbloquear({ id: alvo.id, por: quem.id, enviarLinkDeSenha: false, ip: undefined }),
+    );
+
+    expect(erro).toBeNull();
+  });
+
   it("só uma conta ativa se desbloqueia; excluída é 404", async () => {
     const quem = await admin();
     const convidado = await criarUsuarioNoBanco(prisma(), { situacao: "convidado" });
