@@ -131,6 +131,10 @@ const falhaDe = (promessa: Promise<unknown>) =>
     (erro: unknown) => erro,
   );
 
+/** "ok" se deu certo; senão, o nome da classe do erro (para comparar desfechos sem `if` no teste). */
+const desfecho = (resultado: PromiseSettledResult<unknown>) =>
+  resultado.status === "fulfilled" ? "ok" : (resultado.reason as Error).constructor.name;
+
 const ativo = (ajustes: Parameters<typeof criarUsuarioNoBanco>[1] = {}) =>
   criarUsuarioNoBanco(prisma(), { senhaHash: hashDaSenha, ...ajustes });
 const convidado = () => criarUsuarioNoBanco(prisma(), { situacao: "convidado" });
@@ -243,8 +247,6 @@ describe("aceitar convite (CA1.2, CA2.5, CA4.2, CA4.3)", () => {
       filaDeEnvio,
     });
     const quemReenvia = await criarUsuarioNoBanco(prisma(), { papel: "admin", senhaHash: hashDaSenha });
-    const nome = (resultado: PromiseSettledResult<unknown>) =>
-      resultado.status === "fulfilled" ? "ok" : (resultado.reason as Error).constructor.name;
 
     for (let rodada = 0; rodada < 20; rodada++) {
       const pessoa = await convidado();
@@ -265,7 +267,7 @@ describe("aceitar convite (CA1.2, CA2.5, CA4.2, CA4.3)", () => {
       expect([
         ["ok", "ErroAcaoNaoPermitida", "ativo", 0, 1],
         ["ErroLinkInvalido", "ok", "convidado", 1, 0],
-      ]).toContainEqual([nome(aceite), nome(reenvio), depois.situacao, vivos, sessoes]);
+      ]).toContainEqual([desfecho(aceite), desfecho(reenvio), depois.situacao, vivos, sessoes]);
     }
   }, 90_000);
 });
@@ -542,7 +544,7 @@ describe("ao mesmo tempo da desativação (CA4.11)", () => {
           data: { situacao: "ativo", senhaHash: hashDaSenha },
         });
 
-        if (resultado.status === "rejected") expect(resultado.reason).toBeInstanceOf(ErroLinkInvalido);
+        expect(["ok", "ErroLinkInvalido"]).toContain(desfecho(resultado));
         expect(await prisma().sessao.count({ where: { usuarioId: pessoa.id } })).toBe(0);
       }
     },
@@ -640,8 +642,8 @@ describe("esqueci a senha (CA5.2, CA6.2, CA7.2, CA1.11b)", () => {
     await filaDoBanco.esvaziar(10_000);
     await filaDeEnvio.esvaziar(10_000);
 
-    expect(email.enviadas.length).toBeLessThanOrEqual(3);
-    expect(email.enviadas.length).toBeGreaterThanOrEqual(1);
+    // A trava da pessoa enfileira os pedidos: os três primeiros emitem, os outros sete batem no limite.
+    expect(email.enviadas).toHaveLength(3);
     expect(
       await prisma().token.count({
         where: { usuarioId: pessoa.id, tipo: "redefinir_senha", usadoEm: null, invalidadoEm: null },
