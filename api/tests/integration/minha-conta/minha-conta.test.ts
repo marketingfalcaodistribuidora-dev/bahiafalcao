@@ -21,6 +21,7 @@ import {
   ErroContaBloqueada,
   ErroDeConflito,
   ErroDeValidacao,
+  ErroIndisponivel,
   ErroLinkInvalido,
   ErroMuitasRequisicoes,
   ErroNaoEncontrado,
@@ -57,7 +58,26 @@ class FilaQueConta extends FilaDeHash {
   }
 }
 
-function montar(ajustes: { limiteEmailsPorHora?: number } = {}) {
+/** O hash nem roda: a fila responde 503, como sob carga. */
+class FilaSemPrazo extends FilaDeHash {
+  override executar<T>(): Promise<T> {
+    return Promise.reject(new ErroIndisponivel(1));
+  }
+}
+
+/** A pessoa é desativada por um Administrador enquanto o hash da senha atual roda. */
+class FilaQueDesativaNoMeio extends FilaDeHash {
+  constructor(private readonly usuarioId: () => string) {
+    super({ concorrencia: 2, hashesPorSegundo: 1000, relogio });
+  }
+  override async executar<T>(tarefa: () => Promise<T>, bilhete?: () => void): Promise<T> {
+    const resultado = await super.executar(tarefa, bilhete);
+    await prisma().usuario.update({ where: { id: this.usuarioId() }, data: { situacao: "desativado" } });
+    return resultado;
+  }
+}
+
+function montar(ajustes: { limiteEmailsPorHora?: number; filaDeHash?: FilaDeHash } = {}) {
   email = new EmailDeMemoria();
   filaDeEnvio = new FilaDeTarefas({
     concorrencia: 5,
@@ -94,7 +114,7 @@ function montar(ajustes: { limiteEmailsPorHora?: number } = {}) {
     banco: prisma(),
     relogio,
     configuracao,
-    filaDeHash: new FilaQueConta({ concorrencia: 2, hashesPorSegundo: 1000, relogio }),
+    filaDeHash: ajustes.filaDeHash ?? new FilaQueConta({ concorrencia: 2, hashesPorSegundo: 1000, relogio }),
     chaveCsrf: subchaves.csrf,
     seguranca,
     avisos,
@@ -297,6 +317,21 @@ describe("trocar a senha (CA1.13, CA3.11, CA5.10)", () => {
     expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).tentativasFalhas).toBe(0);
   });
 
+  it("fila de hash sem prazo (503): a tentativa é devolvida e a senha não muda (CA5.8)", async () => {
+    montar({ filaDeHash: new FilaSemPrazo({ concorrencia: 2, hashesPorSegundo: 1000, relogio }) });
+    const quem = await pessoa({ tentativasFalhas: 2, primeiraFalhaEm: new Date(agora) });
+    const { sessao } = await sessaoDe(quem.id);
+
+    const erro = await falhaDe(
+      servico.trocarSenha({ ...eu(quem.id, sessao.id), senhaAtual: SENHA, senhaNova: NOVA_SENHA }),
+    );
+
+    expect(erro).toBeInstanceOf(ErroIndisponivel);
+    const depois = await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } });
+    expect(depois.tentativasFalhas).toBe(2);
+    expect(depois.senhaHash).toBe(hashDaSenha);
+  });
+
   it("usa dois hashes, um depois do outro: conferir a atual e gerar a nova (nunca aninhados)", async () => {
     const quem = await pessoa();
     const { sessao } = await sessaoDe(quem.id);
@@ -388,6 +423,53 @@ describe("trocar o e-mail (CA1.13b, CA1.13c, CA1.13d, CA4.7, CA5.10, CA5.11)", (
 
     expect(vivos).toHaveLength(1);
     expect(vivos[0]?.emailNovo).toBe("dois@exemplo.com");
+  });
+
+  it("fila de hash sem prazo (503): a tentativa é devolvida e nenhum link de troca nasce (CA5.8)", async () => {
+    montar({ filaDeHash: new FilaSemPrazo({ concorrencia: 2, hashesPorSegundo: 1000, relogio }) });
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+
+    const erro = await falhaDe(
+      servico.editar({ ...eu(quem.id, sessao.id), emailNovo: "novo@exemplo.com", senhaAtual: SENHA }),
+    );
+    await depoisDosEnvios();
+
+    expect(erro).toBeInstanceOf(ErroIndisponivel);
+    expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).tentativasFalhas).toBe(0);
+    expect(await prisma().token.count({ where: { usuarioId: quem.id, tipo: "trocar_email" } })).toBe(0);
+    expect(email.enviadas).toHaveLength(0);
+  });
+
+  it("desativada enquanto a senha atual é conferida: nenhum link de troca nasce e nada é enviado", async () => {
+    let alvo = "";
+    montar({ filaDeHash: new FilaQueDesativaNoMeio(() => alvo) });
+    const quem = await pessoa();
+    alvo = quem.id;
+    const { sessao } = await sessaoDe(quem.id);
+
+    const erro = await falhaDe(
+      servico.editar({ ...eu(quem.id, sessao.id), emailNovo: "novo@exemplo.com", senhaAtual: SENHA }),
+    );
+    await depoisDosEnvios();
+
+    expect(erro).toBeInstanceOf(ErroNaoEncontrado);
+    expect(await prisma().token.count({ where: { usuarioId: quem.id, tipo: "trocar_email" } })).toBe(0);
+    expect(email.enviadas).toHaveLength(0);
+  });
+
+  it("nome e e-mail juntos: o nome também fica registrado como nome_alterado", async () => {
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+
+    await servico.editar({
+      ...eu(quem.id, sessao.id),
+      nome: "Nome Novo Junto",
+      emailNovo: "junto@exemplo.com",
+      senhaAtual: SENHA,
+    });
+
+    expect(await prisma().atividade.count({ where: { usuarioId: quem.id, acao: "nome_alterado" } })).toBe(1);
   });
 
   it("teto de e-mails por hora (CA5.11): passou, 429 e nenhum e-mail sai", async () => {

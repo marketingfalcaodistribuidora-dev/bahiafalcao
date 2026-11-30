@@ -228,6 +228,10 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
       try {
         token = await banco.$transaction(async (tx) => {
           await travarEnviosDe(tx, linha.id);
+          // Ordem de travas do plano: depois da de envios, a linha da pessoa. Se foi desativada enquanto a
+          // senha atual era conferida, o link não nasce (a desativação já invalidou os outros).
+          const travada = await travarUsuario(tx, linha.id);
+          if (travada?.situacao !== "ativo") throw new ErroNaoEncontrado();
           const enviados = await contarEnviosDe(tx, {
             usuarioId: linha.id,
             desde: new Date(agora.getTime() - HORA_MS),
@@ -236,7 +240,10 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
           if (await emailEmUso(tx, emailNovo)) {
             throw new ErroDeConflito({ emailNovo: "Este e-mail já está em uso." });
           }
-          if (nome !== undefined) await gravarNome(tx, { id: linha.id, nome });
+          if (nome !== undefined) {
+            await gravarNome(tx, { id: linha.id, nome });
+            await registrarAtividade(tx, { usuarioId: linha.id, acao: "nome_alterado", ip: quem.ip, agora });
+          }
           const emitido = await emitirToken(tx, {
             usuarioId: linha.id,
             tipo: "trocar_email",
