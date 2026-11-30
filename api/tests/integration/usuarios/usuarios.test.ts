@@ -112,12 +112,13 @@ const tokenDe = (usuarioId: string, tipo: "convite" | "redefinir_senha" | "troca
       ...(tipo === "trocar_email" && { emailNovo: "novo-do-excluido@exemplo.com" }),
     }),
   );
+let convites = 0;
 const pedidoDeConvite = (
   por: string,
   ajustes: Partial<{ nome: string; email: string; papel: "admin" | "editor" }> = {},
 ) => ({
   nome: "Ana Souza",
-  email: `convidada${String(Math.random()).slice(2)}@exemplo.com`,
+  email: `convidada${String((convites += 1))}@exemplo.com`,
   papel: "editor" as const,
   por,
   ip: "203.0.113.7",

@@ -12,7 +12,7 @@ import { EmailDeMemoria } from "../../../src/modules/email/memoria.js";
 import { criarBanco, type Banco } from "../../../src/shared/banco.js";
 import { configuracaoDeTeste } from "../../unit/app/apoio-app.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
-import { criarUsuarioNoBanco } from "../../apoio/fabricas.js";
+import { AGORA_DE_TESTE, criarUsuarioNoBanco } from "../../apoio/fabricas.js";
 
 const SENHA = "Cavalo-Azul-7Lua";
 const ORIGEM = "https://admin.exemplo.com.br";
@@ -33,7 +33,7 @@ beforeAll(async () => {
   const base = configuracaoDeTeste();
   const configuracao = { ...base, acesso: { ...base.acesso, origensDaAdmin: [ORIGEM], limiteAcessoPorIp: 1000 } };
   email = new EmailDeMemoria();
-  const relogio = { agora: () => Date.now() };
+  const relogio = { agora: () => AGORA_DE_TESTE.getTime() };
   app = await montarApp({
     configuracao: { ...configuracao, limiteGeralPorMinuto: 10_000 },
     relogio,
@@ -97,9 +97,10 @@ const chamar = (
     ...(payload !== undefined && { payload }),
   });
 
+let convites = 0;
 const convite = (ajustes: Record<string, unknown> = {}) => ({
   nome: "Ana Souza",
-  email: `ana${String(Math.random()).slice(2)}@exemplo.com`,
+  email: `ana${String((convites += 1))}@exemplo.com`,
   papel: "editor",
   ...ajustes,
 });
@@ -387,7 +388,10 @@ describe("PUT, DELETE e as ações em /usuarios/{id} (CA1.9, CA1.10, CA2.7, CA2.
 
   it("desbloquear: zera o bloqueio; com `enviarLinkDeSenha` manda o link por e-mail e nunca o devolve", async () => {
     const adm = await entrarComo("admin");
-    const bloqueada = await pessoa("editor", { tentativasFalhas: 5, bloqueadoAte: new Date(Date.now() + 3_600_000) });
+    const bloqueada = await pessoa("editor", {
+      tentativasFalhas: 5,
+      bloqueadoAte: new Date(AGORA_DE_TESTE.getTime() + 3_600_000),
+    });
 
     const resposta = await chamar(adm, "POST", `/usuarios/${bloqueada.id}/desbloquear`, { enviarLinkDeSenha: true });
     await app.filasDeTarefas.esvaziar(5000);

@@ -8,11 +8,12 @@ import { montarApp } from "../../../src/app.js";
 import { criarAutenticacao } from "../../../src/modules/auth/autenticacao.js";
 import { FilaDeHash } from "../../../src/modules/auth/fila-de-hash.js";
 import { criarHashFalso, gerarHash } from "../../../src/modules/auth/senha.js";
+import { hashDoToken } from "../../../src/modules/auth/tokens.js";
 import { EmailDeMemoria } from "../../../src/modules/email/memoria.js";
 import { criarBanco, type Banco } from "../../../src/shared/banco.js";
 import { configuracaoDeTeste } from "../../unit/app/apoio-app.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
-import { criarUsuarioNoBanco } from "../../apoio/fabricas.js";
+import { AGORA_DE_TESTE, criarUsuarioNoBanco } from "../../apoio/fabricas.js";
 
 const SENHA = "Cavalo-Azul-7Lua";
 const NOVA_SENHA = "Pinguim-Verde-9Sol";
@@ -37,7 +38,7 @@ beforeAll(async () => {
     acesso: { ...base.acesso, origensDaAdmin: [ORIGEM], limiteAcessoPorIp: 1000 },
   };
   email = new EmailDeMemoria();
-  const relogio = { agora: () => Date.now() };
+  const relogio = { agora: () => AGORA_DE_TESTE.getTime() };
   app = await montarApp({
     configuracao,
     relogio,
@@ -311,8 +312,9 @@ describe("aparelhos (CA1.14, CA3.7)", () => {
     const outraSessao = await entrarCom(atual.id, atual.email);
     const deOutraPessoa = await entrarComo("editor");
     const idDaOutra = (await prisma().sessao.findFirstOrThrow({ where: { usuarioId: deOutraPessoa.id } })).id;
-    const idDaMinha =
-      (await prisma().sessao.findMany({ where: { usuarioId: atual.id }, orderBy: { criadaEm: "desc" } }))[0]?.id ?? "";
+    const idDaMinha = (
+      await prisma().sessao.findFirstOrThrow({ where: { tokenHash: hashDoToken(outraSessao.cookie) } })
+    ).id;
 
     const dela = await chamar(atual, "DELETE", `/minha-conta/sessoes/${idDaOutra}`);
     const inexistente = await chamar(atual, "DELETE", "/minha-conta/sessoes/00000000-0000-4000-8000-000000000000");
