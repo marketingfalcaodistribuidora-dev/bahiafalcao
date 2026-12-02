@@ -6,11 +6,11 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 
 - **Spec:** 002-acesso-e-usuarios (branch `feat/api-acesso`, com cópia no GitHub desde 30/11/2026; sem PR)
 - **Última etapa:** T014 Matriz e varreduras concluída e conferida (02/12/2026, `29dd331` a `55864df`)
-- **Próxima etapa:** T015 Limpeza periódica, **em andamento com o executor desde 02/12/2026 (antes = `48922f8`)**; ao retomar, conferir `git log 48922f8..HEAD` e o `tasks.md` antes de delegar de novo (a sessão e o Docker caíram três vezes durante a T014: religar o Docker; um commit a cada assunto)
-- **Esperando o responsável:** nada (limite por IP em Minha conta aprovado em 02/12/2026)
+- **Próxima etapa:** T015 Limpeza periódica, **parada na D35**: núcleo pronto e conferido (`63c3159`, `6355e00`), mas nada na API o chama. Com a resposta, mandar ao executor `a3d8547823b980bfd` (ou a um novo): falha por tabela, gatilho horário com `unref` e parada no desligamento, conferência do teto a cada 1.000 inserções e teto depois da rajada de 503 pelo login
+- **Esperando o responsável:** D35, o que acontece quando a limpeza falha (recomendação em `docs/decisoes-em-aberto.md`)
 - **Alheios (nunca commitar):** nenhum no momento (a troca do Instagram foi para a branch `fix/site-instagram`, local)
 - **Bloqueante antes de qualquer merge:** T015 (limpeza de `tentativa_desconhecida`)
-- **Última verificação verde:** `55864df` (lint, tipos, 1.424 testes na suíte completa rodada pelo orquestrador; cobertura 98,47% de instruções e 95,02% de ramos)
+- **Última verificação verde:** `6355e00` (lint, tipos, 1.439 testes na suíte completa rodada pelo orquestrador; cobertura 98,50% de instruções e 94,97% de ramos; módulo limpeza com 90% de ramos, no limite)
 
 ## Decisões tomadas pelo orquestrador
 
@@ -30,3 +30,4 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 | 30/11/2026 | Review-gate do bloco C, 2ª rodada | Os quatro aprovaram; o Médio da corrida de sessão corrigido | `e644a8b`, `7484468` |
 | 30/11/2026 | Aprovação do responsável | RN15, CA1.6b, CA1.13, CA5.11, `criar-admin` e CA3.11b aprovados | `f2c2afd` |
 | 02/12/2026 | T014 Matriz e varreduras | Concluída e conferida: suíte completa verde, nenhum pacote novo. Uma queda do Vitest no Windows (código 3221226505, `prontidao.test.ts`) relatada pelo executor na medição de base, não repetida. Limite por IP em Minha conta aprovado no mesmo dia | `29dd331` a `55864df` |
+| 02/12/2026 | T015 Limpeza periódica | Núcleo pronto e conferido; BLOQUEADA na D35. O `63c3159` levou por engano os arquivos da aprovação do limite por IP (o orquestrador os preparou com o executor trabalhando) e já está no GitHub: não reescrever | `63c3159`, `6355e00` |
