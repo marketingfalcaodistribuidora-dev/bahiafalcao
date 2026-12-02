@@ -56,8 +56,8 @@ Todas sob `/api/admin`, só JSON, `bodyLimit` de **10 KB**, entrada `.strict()` 
 | `POST /aceitar-convite` | público | IP, Hash | `token`, `senha`, `manterConectado?` | 200 como o login | 400 `link_invalido`, 400 `validacao`, 429, 503 |
 | `POST /confirmar-troca-email` (D25) | público | IP | `token` | 204 (derruba **todas** as sessões da pessoa) | 400 `link_invalido`, 409 `conflito` |
 | `GET /minha-conta` | logado | geral | — | `{ usuario, csrfToken, emailPendente? }` | 401 |
-| `PUT /minha-conta` | logado | geral, e-mails/h, Hash | `nome?`, `emailNovo?` + `senhaAtual` (obrigatória com `emailNovo`: ausente é 400, errada é 403) | `{ usuario, emailPendente? }` | 400, 403 `senha_atual_incorreta`, 409, 423, 429 |
-| `PUT /minha-conta/senha` | logado | geral, Hash | `senhaAtual`, `senhaNova` | 204 | 400, 403 `senha_atual_incorreta`, 423, 503 |
+| `PUT /minha-conta` | logado | geral; com `emailNovo`, também IP, e-mails/h e Hash | `nome?`, `emailNovo?` + `senhaAtual` (obrigatória com `emailNovo`: ausente é 400, errada é 403) | `{ usuario, emailPendente? }` | 400, 403 `senha_atual_incorreta`, 409, 423, 429 |
+| `PUT /minha-conta/senha` | logado | geral, IP, Hash | `senhaAtual`, `senhaNova` | 204 | 400, 403 `senha_atual_incorreta`, 423, 429, 503 |
 | `GET /minha-conta/sessoes` | logado | geral | — | `[{ id, navegador, sistema, ultimoUso, atual }]` | 401 |
 | `DELETE /minha-conta/sessoes/{id}` | logado | geral | — | 204 | 404 |
 | `DELETE /minha-conta/sessoes` (D25) | logado | geral | — | 204 (todas menos a atual) | 401 |
