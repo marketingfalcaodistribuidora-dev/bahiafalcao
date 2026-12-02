@@ -19,6 +19,8 @@ const PAUSA_ENTRE_LOTES_MS = 100;
 const PRAZO_TOTAL_MS = 60_000;
 /** Acima disto, `tentativa_desconhecida` alerta e é limpa na hora. Nunca deixa de criar linha (CA7.3). */
 const TETO_DE_TENTATIVAS = 200_000;
+const TENTATIVAS_ENTRE_CONFERENCIAS = 1_000;
+const INTERVALO_MS = 60 * 60 * 1000;
 
 export interface DependenciasDaLimpeza {
   banco: PrismaClient;
@@ -40,9 +42,16 @@ export interface ResultadoDaLimpeza {
 }
 
 export interface Limpeza {
+  /** Limpa as quatro tabelas, depois do que já estiver em andamento (uma por vez). */
   limpar(): Promise<ResultadoDaLimpeza>;
   /** Acima do teto, alerta e apaga já as tentativas vencidas. Devolve se passou do teto. */
   conferirTeto(): Promise<boolean>;
+  /** O login conta aqui cada tentativa nova; a cada 1.000, o teto é conferido sem ninguém esperar. */
+  contarTentativaNova(): void;
+  /** Liga o gatilho de hora em hora, que não segura o processo aberto. */
+  iniciar(): void;
+  /** Desliga o gatilho e espera o lote em andamento; depois disso a limpeza não toca mais o banco. */
+  parar(): Promise<void>;
 }
 
 type ApagarLote = (lote: { agora: Date; limite: number }) => Promise<number>;
@@ -61,11 +70,23 @@ export function criarLimpeza({
     atividades: (lote) => apagarAtividadesAntigas(banco, lote),
   } satisfies Record<string, ApagarLote>;
 
+  let parada = false;
+  let gatilho: NodeJS.Timeout | undefined;
+  let tentativasNovas = 0;
+  /** O fim do que está em andamento: cada limpeza e cada conferência espera a anterior. */
+  let anterior: Promise<unknown> = Promise.resolve();
+
+  function umaPorVez<T>(acao: () => Promise<T>): Promise<T> {
+    const resultado = anterior.then(acao);
+    anterior = resultado.catch(() => undefined);
+    return resultado;
+  }
+
   async function apagarEmLotes(apagarLote: ApagarLote, inicio: number): Promise<{ total: number; acabou: boolean }> {
     const agora = new Date(inicio);
     let total = 0;
     try {
-      while (relogio.agora() - inicio < PRAZO_TOTAL_MS) {
+      while (!parada && relogio.agora() - inicio < PRAZO_TOTAL_MS) {
         const apagadas = await apagarLote({ agora, limite: TAMANHO_DO_LOTE });
         total += apagadas;
         if (apagadas < TAMANHO_DO_LOTE) return { total, acabou: true };
@@ -77,7 +98,7 @@ export function criarLimpeza({
     return { total, acabou: false };
   }
 
-  async function limpar(): Promise<ResultadoDaLimpeza> {
+  async function limparTabelas(): Promise<ResultadoDaLimpeza> {
     const inicio = relogio.agora();
     const tentativas = await apagarEmLotes(lotesDe.tentativas, inicio);
     const sessoes = await apagarEmLotes(lotesDe.sessoes, inicio);
@@ -92,7 +113,8 @@ export function criarLimpeza({
     };
   }
 
-  async function conferirTeto(): Promise<boolean> {
+  async function conferirTentativas(): Promise<boolean> {
+    if (parada) return false;
     let quantidade: number;
     try {
       quantidade = await estimarTentativas(banco);
@@ -106,5 +128,30 @@ export function criarLimpeza({
     return true;
   }
 
-  return { limpar, conferirTeto };
+  const limpar = () => umaPorVez(limparTabelas);
+  const conferirTeto = () => umaPorVez(conferirTentativas);
+  /** Ninguém espera: só rejeitaria se o próprio log de segurança lançasse, e nem isso derruba a API (D35). */
+  const semEspera = (acao: () => Promise<unknown>) => void acao().catch(() => undefined);
+
+  return {
+    limpar,
+    conferirTeto,
+    contarTentativaNova() {
+      tentativasNovas += 1;
+      if (tentativasNovas < TENTATIVAS_ENTRE_CONFERENCIAS) return;
+      tentativasNovas = 0;
+      semEspera(conferirTeto);
+    },
+    iniciar() {
+      gatilho = setInterval(() => {
+        semEspera(limpar);
+      }, INTERVALO_MS);
+      gatilho.unref();
+    },
+    async parar() {
+      parada = true;
+      clearInterval(gatilho);
+      await anterior;
+    },
+  };
 }
