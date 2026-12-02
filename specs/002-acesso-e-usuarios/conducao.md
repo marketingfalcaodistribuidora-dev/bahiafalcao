@@ -5,12 +5,12 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 ## Estado atual
 
 - **Spec:** 002-acesso-e-usuarios (branch `feat/api-acesso`, com cópia no GitHub desde 30/11/2026; sem PR)
-- **Última etapa:** T014 Matriz e varreduras concluída e conferida (02/12/2026, `29dd331` a `55864df`)
-- **Próxima etapa:** T015 Limpeza periódica, **em andamento com o executor `a3d8547823b980bfd` desde 02/12/2026** (núcleo em `63c3159` e `6355e00`; falta ligar à API, pela D35). Ao retomar, conferir `git log 6355e00..HEAD` e religar o Docker se preciso
+- **Última etapa:** T015 Limpeza periódica concluída e conferida (02/12/2026, `63c3159` a `9fe45ab`)
+- **Próxima etapa:** T016 Performance, **com o executor desde 02/12/2026 (antes = commit deste diário)**. Ao retomar, conferir `git log 9fe45ab..HEAD`, o `tasks.md` e religar o Docker se preciso. A parte em VPS Linux depende de o responsável ter a VPS
 - **Esperando o responsável:** nada (D35 aprovada em 02/12/2026)
 - **Alheios (nunca commitar):** nenhum no momento (a troca do Instagram foi para a branch `fix/site-instagram`, local)
-- **Bloqueante antes de qualquer merge:** T015 (limpeza de `tentativa_desconhecida`)
-- **Última verificação verde:** `6355e00` (lint, tipos, 1.439 testes na suíte completa rodada pelo orquestrador; cobertura 98,50% de instruções e 94,97% de ramos; módulo limpeza com 90% de ramos, no limite)
+- **Bloqueante antes de qualquer merge:** nenhum da T015 (concluída); faltam T016, T017 e o review-gate da fase
+- **Última verificação verde:** `9fe45ab` (lint, tipos, 1.459 testes na suíte completa rodada pelo orquestrador; cobertura 98,53% de instruções e 95,01% de ramos; módulo limpeza com 93,75% de ramos)
 
 ## Decisões tomadas pelo orquestrador
 
@@ -32,3 +32,4 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 | 02/12/2026 | T014 Matriz e varreduras | Concluída e conferida: suíte completa verde, nenhum pacote novo. Uma queda do Vitest no Windows (código 3221226505, `prontidao.test.ts`) relatada pelo executor na medição de base, não repetida. Limite por IP em Minha conta aprovado no mesmo dia | `29dd331` a `55864df` |
 | 02/12/2026 | T015 Limpeza periódica | Núcleo pronto e conferido; BLOQUEADA na D35. O `63c3159` levou por engano os arquivos da aprovação do limite por IP (o orquestrador os preparou com o executor trabalhando) e já está no GitHub: não reescrever | `63c3159`, `6355e00` |
 | 02/12/2026 | Aprovação do responsável | D35 aprovada; a T015 continua | |
+| 02/12/2026 | T015 Limpeza periódica | Concluída e conferida: ligada à API, com parada no desligamento e conferência do teto pelo login. A primeira limpeza roda 1 h depois de subir | `73ccca7` a `9fe45ab` |
