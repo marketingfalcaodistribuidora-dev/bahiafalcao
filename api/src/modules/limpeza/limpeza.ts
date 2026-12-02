@@ -78,6 +78,8 @@ export function criarLimpeza({
 
   function umaPorVez<T>(acao: () => Promise<T>): Promise<T> {
     const resultado = anterior.then(acao);
+    // Só rejeitaria se o próprio log de segurança lançasse: este `catch` também cobre quem chama sem esperar (o
+    // gatilho e a conferência do teto), para nem isso derrubar a API (D35).
     anterior = resultado.catch(() => undefined);
     return resultado;
   }
@@ -130,8 +132,6 @@ export function criarLimpeza({
 
   const limpar = () => umaPorVez(limparTabelas);
   const conferirTeto = () => umaPorVez(conferirTentativas);
-  /** Ninguém espera: só rejeitaria se o próprio log de segurança lançasse, e nem isso derruba a API (D35). */
-  const semEspera = (acao: () => Promise<unknown>) => void acao().catch(() => undefined);
 
   return {
     limpar,
@@ -140,11 +140,11 @@ export function criarLimpeza({
       tentativasNovas += 1;
       if (tentativasNovas < TENTATIVAS_ENTRE_CONFERENCIAS) return;
       tentativasNovas = 0;
-      semEspera(conferirTeto);
+      void conferirTeto();
     },
     iniciar() {
       gatilho = setInterval(() => {
-        semEspera(limpar);
+        void limpar();
       }, INTERVALO_MS);
       gatilho.unref();
     },
