@@ -89,7 +89,8 @@ describe("criarLogDeSeguranca", () => {
 
     log.registrar("conta_bloqueada", { ip: "203.0.113.7" });
     log.registrar("login_ok", { ip: "203.0.113.7" });
+    log.registrar("limpeza_falhou");
 
-    expect(registros().map((r) => r["level"])).toEqual([40, 30]);
+    expect(registros().map((r) => r["level"])).toEqual([40, 30, 40]);
   });
 });

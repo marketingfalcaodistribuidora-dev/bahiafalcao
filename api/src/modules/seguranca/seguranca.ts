@@ -19,6 +19,7 @@ const EVENTOS_DE_ALERTA = new Set([
   "tentativa_nao_devolvida",
   "fila_pendente_no_desligamento",
   "tentativas_desconhecidas_acima_do_limite",
+  "limpeza_falhou",
 ]);
 
 /** O mínimo que o log de segurança pede de um logger (o do Fastify e o do pino servem). */

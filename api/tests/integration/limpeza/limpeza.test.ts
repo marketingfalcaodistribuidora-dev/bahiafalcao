@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { devolverTentativaDesconhecida, reservarTentativaDesconhecida } from "../../../src/modules/auth/bloqueio.js";
 import { contarPedidosNaUltimaHora } from "../../../src/modules/auth/tokens.js";
 import { criarLimpeza } from "../../../src/modules/limpeza/limpeza.js";
+import type { CamposDeSeguranca } from "../../../src/modules/seguranca/seguranca.js";
 import { listarPagina } from "../../../src/modules/usuarios/usuarios.repositorio.js";
 import { criarBanco, type Banco } from "../../../src/shared/banco.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
@@ -57,24 +58,27 @@ beforeEach(async () => {
   duracoesDosDeletes = [];
 });
 
-/** A limpeza com o relógio parado em AGORA_DE_TESTE; cada pausa é anotada e avança o relógio `avanco`. */
-function montar(avanco = 0) {
+/**
+ * A limpeza com o relógio parado em AGORA_DE_TESTE; cada pausa é anotada, avança o relógio `avanco` e só termina
+ * com `aoPausar` (que recebe quantas pausas já houve).
+ */
+function montar(avanco = 0, aoPausar: (pausas: number) => Promise<void> = () => Promise.resolve()) {
   let agora = AGORA_DE_TESTE.getTime();
   const pausas: number[] = [];
-  const eventos: { evento: string; quantidade: number | undefined }[] = [];
+  const eventos: ({ evento: string } & CamposDeSeguranca)[] = [];
   const limpeza = criarLimpeza({
     banco: prisma(),
     relogio: { agora: () => agora },
     janelaDoBloqueioMin: regras.janelaMin,
     seguranca: {
       registrar: (evento, campos) => {
-        eventos.push({ evento, quantidade: campos?.quantidade });
+        eventos.push({ evento, ...campos });
       },
     },
     pausar: (ms) => {
       pausas.push(ms);
       agora += avanco;
-      return Promise.resolve();
+      return aoPausar(pausas.length);
     },
   });
   return { limpeza, pausas, eventos };
@@ -275,6 +279,51 @@ describe("em lotes (CA5.7)", () => {
     expect(resultado).toMatchObject({ tentativas: 10_000, sessoes: 0, completa: false });
     expect(await prisma().tentativaDesconhecida.count()).toBe(10_000);
     expect(await prisma().sessao.count()).toBe(1);
+  });
+});
+
+const tirarATabela = () => semeador.query("ALTER TABLE tentativa_desconhecida RENAME TO tentativa_fora");
+const devolverATabela = () => semeador.query("ALTER TABLE tentativa_fora RENAME TO tentativa_desconhecida");
+/** Faz tudo o que a limpeza pede a esta tabela falhar no banco (42P01), enquanto `acao` roda. */
+async function semATabelaDeTentativas<T>(acao: () => Promise<T>): Promise<T> {
+  await tirarATabela();
+  return acao().finally(() => devolverATabela());
+}
+
+describe("quando a limpeza falha (D35)", () => {
+  it("a falha de uma tabela não impede as outras, e só o evento vai ao log de segurança", async () => {
+    await criarTentativa("vencida", antes(HORA));
+    await criarSessao("vencida", antes(MINUTO));
+    await criarToken("vencido", antes(2 * HORA), antes(MINUTO));
+    await criarAtividade("antiga", new Date("2025-11-01T00:00:00Z"));
+    const { limpeza, eventos } = montar();
+
+    const resultado = await semATabelaDeTentativas(() => limpeza.limpar());
+
+    expect(resultado).toEqual({ tentativas: 0, sessoes: 1, tokens: 1, atividades: 1, completa: false });
+    expect(eventos).toEqual([{ evento: "limpeza_falhou" }]);
+    expect(await prisma().tentativaDesconhecida.count()).toBe(1);
+  });
+
+  it("o que já tinha saído antes da falha conta no resultado", async () => {
+    await semearTentativasVencidas(10_000);
+    const { limpeza, eventos } = montar(0, async (pausas) => {
+      if (pausas === 1) await tirarATabela();
+    });
+
+    const resultado = await limpeza.limpar().finally(() => devolverATabela());
+
+    expect(resultado).toMatchObject({ tentativas: 5_000, completa: false });
+    expect(eventos).toEqual([{ evento: "limpeza_falhou" }]);
+  });
+
+  it("a conferência do teto que falha não rejeita: registra o evento e diz que não passou", async () => {
+    const { limpeza, eventos } = montar();
+
+    const passou = await semATabelaDeTentativas(() => limpeza.conferirTeto());
+
+    expect(passou).toBe(false);
+    expect(eventos).toEqual([{ evento: "limpeza_falhou" }]);
   });
 });
 
