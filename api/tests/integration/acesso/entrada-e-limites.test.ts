@@ -201,3 +201,163 @@ describe("limite por IP antes de qualquer hash (CA5.3, RN22)", () => {
     expect(deOutroIp.statusCode).toBe(200);
   });
 });
+
+// Entrada (CA2.8, CA5.4): em toda rota com corpo, campo desconhecido, `__proto__` e `constructor` são recusados
+// com 400, sem repetir o valor enviado; nome até 120, e-mail até 254 e senha até 128 caracteres, e corpo até
+// 10 KB (413), tudo antes de qualquer hash. Cada pedido vem de um IP próprio, para o limite por IP não interferir.
+const NINGUEM = "00000000-0000-4000-8000-000000000000";
+const VALOR_MARCADO = "valor-marcado-que-nao-volta";
+let ipDaVez = 0;
+const umIpNovo = () => `192.0.2.${String((ipDaVez += 1) % 250)}`;
+
+/** As rotas de escrita com corpo, cada uma com um corpo válido de base e quem a chama. */
+const ROTAS_COM_CORPO = [
+  { rota: "POST /login", url: "/login", logada: false, base: { email: "a@exemplo.com", senha: SENHA } },
+  { rota: "POST /esqueci-senha", url: "/esqueci-senha", logada: false, base: { email: "a@exemplo.com" } },
+  {
+    rota: "POST /redefinir-senha",
+    url: "/redefinir-senha",
+    logada: false,
+    base: { token: LINK_QUE_NAO_EXISTE, senha: NOVA_SENHA },
+  },
+  {
+    rota: "POST /aceitar-convite",
+    url: "/aceitar-convite",
+    logada: false,
+    base: { token: LINK_QUE_NAO_EXISTE, senha: NOVA_SENHA },
+  },
+  {
+    rota: "POST /confirmar-troca-email",
+    url: "/confirmar-troca-email",
+    logada: false,
+    base: { token: LINK_QUE_NAO_EXISTE },
+  },
+  { rota: "POST /logout", url: "/logout", logada: false, base: {} },
+  { rota: "PUT /minha-conta", url: "/minha-conta", logada: true, base: { nome: "Nome Novo" } },
+  {
+    rota: "PUT /minha-conta/senha",
+    url: "/minha-conta/senha",
+    logada: true,
+    base: { senhaAtual: SENHA, senhaNova: NOVA_SENHA },
+  },
+  { rota: "DELETE /minha-conta/sessoes", url: "/minha-conta/sessoes", logada: true, base: {} },
+  { rota: "DELETE /minha-conta/sessoes/{id}", url: `/minha-conta/sessoes/${NINGUEM}`, logada: true, base: {} },
+  {
+    rota: "POST /usuarios",
+    url: "/usuarios",
+    logada: true,
+    base: { nome: "Pessoa Nova", email: "nova@exemplo.com", papel: "editor" },
+  },
+  { rota: "PUT /usuarios/{id}", url: `/usuarios/${NINGUEM}`, logada: true, base: { nome: "Nome Novo" } },
+  { rota: "DELETE /usuarios/{id}", url: `/usuarios/${NINGUEM}`, logada: true, base: { confirmacao: "EXCLUIR" } },
+  {
+    rota: "POST /usuarios/{id}/reenviar-convite",
+    url: `/usuarios/${NINGUEM}/reenviar-convite`,
+    logada: true,
+    base: {},
+  },
+  { rota: "POST /usuarios/{id}/desativar", url: `/usuarios/${NINGUEM}/desativar`, logada: true, base: {} },
+  { rota: "POST /usuarios/{id}/reativar", url: `/usuarios/${NINGUEM}/reativar`, logada: true, base: {} },
+  {
+    rota: "POST /usuarios/{id}/desbloquear",
+    url: `/usuarios/${NINGUEM}/desbloquear`,
+    logada: true,
+    base: { enviarLinkDeSenha: false },
+  },
+] as const;
+
+describe("entrada recusada antes de qualquer trabalho (CA2.8, CA5.4)", () => {
+  let cabecalhosDoAdmin: Record<string, string>;
+  beforeAll(async () => {
+    cabecalhosDoAdmin = (await api.entrarComo("admin")).cabecalhos;
+  });
+
+  const metodoDe = (rota: string) => rota.split(" ")[0] as "POST" | "PUT" | "DELETE";
+  const enviar = (entrada: (typeof ROTAS_COM_CORPO)[number], payload: string | object) =>
+    api.app.inject({
+      method: metodoDe(entrada.rota),
+      url: `${BASE}${entrada.url}`,
+      remoteAddress: umIpNovo(),
+      headers: { ...(entrada.logada ? cabecalhosDoAdmin : { origin: ORIGEM }), "content-type": "application/json" },
+      payload,
+    });
+
+  it("são 17 rotas de escrita com corpo", () => {
+    expect(ROTAS_COM_CORPO).toHaveLength(17);
+  });
+
+  it.each(ROTAS_COM_CORPO)("$rota: campo desconhecido é 400, sem repetir o valor", async (entrada) => {
+    const hashesAntes = api.hashes();
+
+    const resposta = await enviar(entrada, { ...entrada.base, campoExtra: VALOR_MARCADO });
+
+    expect(resposta.statusCode).toBe(400);
+    expect(resposta.json()).toMatchObject({ erro: "validacao" });
+    expect(resposta.body).not.toContain(VALOR_MARCADO);
+    expect(api.hashes()).toBe(hashesAntes);
+  });
+
+  it.each(ROTAS_COM_CORPO)("$rota: __proto__ e constructor no corpo são 400 validacao", async (entrada) => {
+    const corpo = JSON.stringify(entrada.base).slice(1, -1);
+    const comProto = `{${corpo}${corpo ? "," : ""}"__proto__":{"papel":"admin"}}`;
+    const comConstructor = `{${corpo}${corpo ? "," : ""}"constructor":{"prototype":{"papel":"admin"}}}`;
+
+    const respostas = [await enviar(entrada, comProto), await enviar(entrada, comConstructor)];
+
+    expect(respostas.map((resposta) => [resposta.statusCode, resposta.json<{ erro: string }>().erro])).toEqual([
+      [400, "validacao"],
+      [400, "validacao"],
+    ]);
+  });
+
+  it.each(ROTAS_COM_CORPO)("$rota: corpo acima de 10 KB é 413, sem calcular hash", async (entrada) => {
+    const hashesAntes = api.hashes();
+
+    const resposta = await enviar(entrada, { ...entrada.base, enchimento: "x".repeat(10 * 1024) });
+
+    expect(resposta.statusCode).toBe(413);
+    expect(resposta.json()).toMatchObject({ erro: "muito_grande" });
+    expect(api.hashes()).toBe(hashesAntes);
+  });
+
+  const NOME_LONGO = "N".repeat(121);
+  const EMAIL_LONGO = `${"e".repeat(243)}@exemplo.com`;
+  const SENHA_LONGA = `Aa1${"x".repeat(126)}`;
+  it.each([
+    ["POST /login", "email", { email: EMAIL_LONGO, senha: SENHA }],
+    ["POST /login", "senha", { email: "a@exemplo.com", senha: SENHA_LONGA }],
+    ["POST /esqueci-senha", "email", { email: EMAIL_LONGO }],
+    ["POST /redefinir-senha", "senha", { token: LINK_QUE_NAO_EXISTE, senha: SENHA_LONGA }],
+    ["POST /aceitar-convite", "senha", { token: LINK_QUE_NAO_EXISTE, senha: SENHA_LONGA }],
+    ["PUT /minha-conta", "nome", { nome: NOME_LONGO }],
+    ["PUT /minha-conta", "emailNovo", { emailNovo: EMAIL_LONGO, senhaAtual: SENHA }],
+    ["PUT /minha-conta", "senhaAtual", { emailNovo: "b@exemplo.com", senhaAtual: SENHA_LONGA }],
+    ["PUT /minha-conta/senha", "senhaAtual", { senhaAtual: SENHA_LONGA, senhaNova: NOVA_SENHA }],
+    ["PUT /minha-conta/senha", "senhaNova", { senhaAtual: SENHA, senhaNova: SENHA_LONGA }],
+    ["POST /usuarios", "nome", { nome: NOME_LONGO, email: "c@exemplo.com", papel: "editor" }],
+    ["POST /usuarios", "email", { nome: "Pessoa", email: EMAIL_LONGO, papel: "editor" }],
+    ["PUT /usuarios/{id}", "nome", { nome: NOME_LONGO }],
+  ] as const)("%s: %s acima do limite é 400 no campo, sem calcular hash", async (rota, campo, corpo) => {
+    const entrada = ROTAS_COM_CORPO.find((item) => item.rota === rota) ?? ROTAS_COM_CORPO[0];
+    const hashesAntes = api.hashes();
+
+    const resposta = await enviar(entrada, corpo);
+
+    expect(resposta.statusCode).toBe(400);
+    expect(resposta.json<{ campos: Record<string, string> }>().campos).toHaveProperty(campo);
+    expect(api.hashes()).toBe(hashesAntes);
+  });
+
+  it("os limites são exatamente 120, 254 e 128: no limite, passa da validação", async () => {
+    const pessoa = await criarUsuarioNoBanco(prisma(), { senhaHash: api.hashDaSenha });
+    const entrada = ROTAS_COM_CORPO[0];
+
+    const nome = await enviar(ROTAS_COM_CORPO[11], { nome: "N".repeat(120) });
+    const email = await enviar(ROTAS_COM_CORPO[1], { email: `${"e".repeat(242)}@exemplo.com` });
+    const senha = await enviar(entrada, { email: pessoa.email, senha: `Aa1${"x".repeat(125)}` });
+
+    expect(nome.statusCode).toBe(404);
+    expect(email.statusCode).toBe(202);
+    expect(senha.statusCode).toBe(401);
+  });
+});
