@@ -3,7 +3,7 @@
 // link só existe no e-mail (nunca na saída), o e-mail fora do ar faz o comando falhar e rodá-lo de novo
 // reenvia, e a recuperação manda um link de redefinição (nunca uma senha) a um Administrador ativo. Os dois
 // gravam `atividade` sem pessoa (comando de instalação).
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailSender } from "../../../src/modules/email/email.js";
 import { EmailDeMemoria } from "../../../src/modules/email/memoria.js";
 import { ligacoesDaAdmin } from "../../../src/modules/email/modelos.js";
@@ -13,6 +13,7 @@ import {
   type ServicoDeInstalacao,
 } from "../../../src/modules/instalacao/servico.js";
 import { criarBanco, type Banco } from "../../../src/shared/banco.js";
+import { ErroIndisponivel } from "../../../src/shared/erros.js";
 import { configuracaoDeTeste } from "../../unit/app/apoio-app.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
 import { AGORA_DE_TESTE, criarUsuarioNoBanco } from "../../apoio/fabricas.js";
@@ -186,6 +187,64 @@ describe("criar-admin (CA1.1, D26)", () => {
     expect(resultados.filter((r) => r !== null && !(r instanceof ErroDeInstalacao))).toEqual([]);
     expect(await prisma().usuario.count()).toBe(1);
   });
+
+  it("o e-mail entra em outra conta no meio (depois da conferência, antes de gravar): recusado como e-mail de outra conta", async () => {
+    // Uma transação do teste insere o e-mail e segura a confirmação: a conferência do comando não a vê, e a
+    // inserção do comando espera no índice único. Confirmada a outra, o comando recebe a violação de unicidade.
+    let inserido!: () => void;
+    const jaInserido = new Promise<void>((resolver) => {
+      inserido = resolver;
+    });
+    let confirmar!: () => void;
+    const aConfirmar = new Promise<void>((resolver) => {
+      confirmar = resolver;
+    });
+    const outra = prisma().$transaction(async (tx) => {
+      await criarUsuarioNoBanco(tx, { email: "disputado@exemplo.com" });
+      inserido();
+      await aConfirmar;
+    });
+    await jaInserido;
+
+    const comando = falhaDe(servico.criarAdmin({ nome: "Maria da Silva", email: "disputado@exemplo.com" }));
+    await vi.waitFor(
+      async () => {
+        const [linha] = await prisma().$queryRaw<{ esperando: bigint }[]>`
+          SELECT count(*) AS esperando FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        expect(Number(linha?.esperando ?? 0)).toBeGreaterThanOrEqual(1);
+      },
+      { timeout: 10_000, interval: 10 },
+    );
+    confirmar();
+    await outra;
+    const erro = await comando;
+
+    expect(erro).toBeInstanceOf(ErroDeInstalacao);
+    expect((erro as Error).message).toBe("Este e-mail já pertence a outra conta.");
+    expect(await prisma().usuario.count({ where: { papel: "admin" } })).toBe(0);
+    expect(email.enviadas).toHaveLength(0);
+  });
+
+  it("banco fora do ar: o erro é o de indisponível, sem o texto interno do banco", async () => {
+    const foraDoAr = criarBanco({
+      url: "postgresql://ninguem@127.0.0.1:1/nada",
+      conexoes: { publico: 1, administracao: 1 },
+    });
+    const semBanco = criarServicoDeInstalacao({
+      banco: foraDoAr.administracao,
+      relogio: { agora: () => AGORA_DE_TESTE.getTime() },
+      configuracao: base,
+      email,
+      ligacoes: ligacoesDaAdmin(base.urlDaAdmin),
+    });
+
+    const erro = await falhaDe(semBanco.criarAdmin({ nome: "Maria da Silva", email: "maria.silva@exemplo.com" }));
+    await foraDoAr.fechar();
+
+    expect(erro).toBeInstanceOf(ErroIndisponivel);
+    expect(email.enviadas).toHaveLength(0);
+  });
 });
 
 describe("recuperar-admin (CA1.16, D32)", () => {
@@ -252,6 +311,14 @@ describe("recuperar-admin (CA1.16, D32)", () => {
     expect(erro).toBeInstanceOf(ErroDeInstalacao);
     expect(email.enviadas).toHaveLength(0);
     expect(await prisma().atividade.count({ where: { acao: "recuperar_admin_cli" } })).toBe(0);
+  });
+
+  it("e-mail fora do formato: recusado antes de tocar no banco", async () => {
+    const erro = await falhaDe(servico.recuperarAdmin({ email: "não é um e-mail" }));
+
+    expect(erro).toBeInstanceOf(ErroDeInstalacao);
+    expect((erro as Error).message).toBe("E-mail inválido.");
+    expect(await prisma().atividade.count()).toBe(0);
   });
 
   it("e-mail que não existe: recusado", async () => {
