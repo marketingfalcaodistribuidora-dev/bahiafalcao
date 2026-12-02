@@ -19,8 +19,6 @@ export const SENHA = "Cavalo-Azul-7Lua";
 export const NOVA_SENHA = "Pinguim-Verde-9Sol";
 export const ORIGEM = "https://admin.exemplo.com.br";
 export const BASE = "/api/admin";
-/** O IP das entradas que preparam o teste (o login de `entrar` e `entrarComo`). */
-export const IP_DO_PREPARO = "198.51.100.1";
 
 /** Uma sessão aberta pelo login de verdade: o cookie, o token CSRF e os cabeçalhos de uma escrita autenticada. */
 export interface SessaoDeTeste {
@@ -126,13 +124,15 @@ export async function montarAppDeAcesso(
     return resposta;
   };
 
+  let entradas = 0;
   async function entrar(enderecoDeEmail: string, senha = SENHA): Promise<SessaoDeTeste> {
     const resposta = await chamar({
       method: "POST",
       url: `${BASE}/login`,
       headers: { origin: ORIGEM },
-      // Um IP só das entradas de preparo: não gasta o limite por IP de quem o teste observa.
-      remoteAddress: IP_DO_PREPARO,
+      // Cada entrada de preparo vem de um IP próprio (198.51.100.0/24, de documentação): não gasta o limite por
+      // IP de quem o teste observa, nem o das outras entradas.
+      remoteAddress: `198.51.100.${String((entradas += 1) % 250)}`,
       payload: { email: enderecoDeEmail, senha },
     });
     if (resposta.statusCode !== 200) throw new Error(`login falhou com ${String(resposta.statusCode)}`);

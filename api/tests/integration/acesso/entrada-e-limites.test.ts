@@ -147,7 +147,8 @@ describe("limite por IP antes de qualquer hash (CA5.3, RN22)", () => {
 
   it("pedir a troca de e-mail (Minha conta): passou do limite, 429 sem hash e nenhum link nasce", async () => {
     const quem = await api.entrarComo("editor");
-    await gastarOLimite("203.0.113.17", "PUT", `${BASE}/minha-conta`, { nome: "Nome Trocado" }, quem.cabecalhos);
+    const senhaErrada = { emailNovo: "pedido.no.limite@exemplo.com", senhaAtual: "Senha-Errada-1" };
+    await gastarOLimite("203.0.113.17", "PUT", `${BASE}/minha-conta`, senhaErrada, quem.cabecalhos);
     const hashesAntes = api.hashes();
 
     const resposta = await api.app.inject({
@@ -163,16 +164,38 @@ describe("limite por IP antes de qualquer hash (CA5.3, RN22)", () => {
     expect(await prisma().token.count({ where: { usuarioId: quem.usuarioId, tipo: "trocar_email" } })).toBe(0);
   });
 
+  it("trocar só o nome (sem hash) não conta no limite nem é barrado por ele", async () => {
+    const quem = await api.entrarComo("editor");
+    const senhaErrada = { emailNovo: "outro.pedido.no.limite@exemplo.com", senhaAtual: "Senha-Errada-1" };
+    await gastarOLimite("203.0.113.20", "PUT", `${BASE}/minha-conta`, senhaErrada, quem.cabecalhos);
+
+    const respostas = [];
+    for (let vez = 0; vez <= LIMITE; vez++) {
+      respostas.push(
+        await api.app.inject({
+          method: "PUT",
+          url: `${BASE}/minha-conta`,
+          remoteAddress: "203.0.113.20",
+          headers: quem.cabecalhos,
+          payload: { nome: `Nome Trocado ${String(vez)}` },
+        }),
+      );
+    }
+
+    expect(respostas.map((resposta) => resposta.statusCode)).toEqual([200, 200, 200, 200]);
+  });
+
   it("o limite é de cada IP: outro IP, com a mesma sessão, continua sendo atendido", async () => {
     const quem = await api.entrarComo("editor");
-    await gastarOLimite("203.0.113.18", "PUT", `${BASE}/minha-conta`, { nome: "Nome Trocado" }, quem.cabecalhos);
+    const senhaErrada = { emailNovo: "mais.um.pedido@exemplo.com", senhaAtual: "Senha-Errada-1" };
+    await gastarOLimite("203.0.113.18", "PUT", `${BASE}/minha-conta`, senhaErrada, quem.cabecalhos);
 
     const deOutroIp = await api.app.inject({
       method: "PUT",
       url: `${BASE}/minha-conta`,
       remoteAddress: "203.0.113.19",
       headers: quem.cabecalhos,
-      payload: { nome: "Nome De Outro Lugar" },
+      payload: { emailNovo: "mais.um.pedido@exemplo.com", senhaAtual: SENHA },
     });
 
     expect(deOutroIp.statusCode).toBe(200);

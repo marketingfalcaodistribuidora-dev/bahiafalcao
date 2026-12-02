@@ -40,6 +40,9 @@ const parametros = z.strictObject({ id: z.uuid({ error: "Identificador inválido
 const corpoVazio = z.strictObject({}).nullish();
 const senhaDoCorpo = z.string().min(1).max(LIMITE_DA_SENHA);
 
+/** O corpo pede a troca de e-mail? Só se lê no preHandler, quando o Zod já validou o corpo (um objeto). */
+const pedeTrocaDeEmail = (corpo: unknown) => (corpo as { emailNovo?: string }).emailNovo !== undefined;
+
 /** Quem faz a ação e em que sessão (o plugin `acesso` já garantiu que há sessão válida). */
 function quemAge(pedido: FastifyRequest) {
   const autenticacao = pedido.autenticacao;
@@ -61,14 +64,23 @@ export function registrarRotasDeMinhaConta(
 ): void {
   const rotas = app.withTypeProvider<ZodTypeProvider>();
   const logado = { bodyLimit: LIMITE_DO_CORPO, config: { acesso: "logado" as const } };
-  // O limite por IP das rotas de acesso (RN22, CA5.3), antes de qualquer hash. Também nas duas rotas que conferem
-  // a senha atual: com a senha certa, uma pessoa sozinha ocupava o teto global de hashes (review-gate C).
+  // O limite por IP das rotas de acesso (RN22, CA5.3), antes de qualquer hash. Também em trocar a senha e pedir a
+  // troca de e-mail, que conferem a senha atual: com a senha certa, uma pessoa sozinha ocupava o teto global de
+  // hashes (review-gate C).
   const limiteDeAcesso = {
     max: configuracao.limiteAcessoPorIp,
     timeWindow: QUINZE_MINUTOS,
     keyGenerator: (pedido: { ip: string }) => chaveDoIp(pedido.ip),
   };
   const logadoComLimite = { ...logado, config: { ...logado.config, rateLimit: limiteDeAcesso } };
+  // Em PUT /minha-conta, só o pedido de troca de e-mail calcula hash (confere a senha atual): trocar só o nome não
+  // conta nem é barrado. Por isso o limite roda no preHandler, com o corpo já validado (ainda antes do hash).
+  // Aqui o allowList global (LIMITE_IGNORAR_IPS, só da medição de performance) não vale: fica mais restrito.
+  const limiteDaTrocaDeEmail = {
+    ...limiteDeAcesso,
+    hook: "preHandler" as const,
+    allowList: (pedido: FastifyRequest) => !pedeTrocaDeEmail(pedido.body),
+  };
 
   rotas.get(
     "/api/admin/minha-conta",
@@ -89,7 +101,8 @@ export function registrarRotasDeMinhaConta(
   rotas.put(
     "/api/admin/minha-conta",
     {
-      ...logadoComLimite,
+      ...logado,
+      config: { ...logado.config, rateLimit: limiteDaTrocaDeEmail },
       schema: {
         body: z
           .strictObject({
