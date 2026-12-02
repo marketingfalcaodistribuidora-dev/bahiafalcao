@@ -19,7 +19,7 @@
 // reiniciando (57P02, 57P03), conexão perdida (classe 08) e as quedas de conexão do pg.
 // Tudo isso vira ErroIndisponivel (503): o banco não deu conta agora; tente de novo.
 import { Prisma } from "../generated/prisma/client.js";
-import { ErroDeConflito, ErroIndisponivel } from "./erros.js";
+import { ErroDeConflito, ErroIndisponivel, type TipoDaTransacao } from "./erros.js";
 
 const MENSAGEM_DO_CAMPO = "Já existe um registro com este valor.";
 /**
@@ -78,8 +78,23 @@ function bancoSemCondicao(codigo: string, causa: Record<string, unknown>): boole
   );
 }
 
+/**
+ * O tipo de um P2028 pela mensagem do Prisma 7.10.1 (TransactionManagerError, sem outro campo que diga o tipo):
+ * "Unable to start a transaction", "expired transaction", "Transaction already closed" e "Transaction not found".
+ * A mensagem só é lida aqui; nunca vai ao log.
+ */
+function tipoDaTransacao(mensagem: string): TipoDaTransacao {
+  if (mensagem.includes("Unable to start a transaction")) return "nao_comecou";
+  if (mensagem.includes("expired transaction")) return "prazo_vencido";
+  if (mensagem.includes("Transaction already closed") || mensagem.includes("Transaction not found")) {
+    return "transacao_fechada";
+  }
+  return "outro";
+}
+
 export function traduzirErroDoBanco(erro: unknown): unknown {
   if (erro instanceof Prisma.PrismaClientKnownRequestError) {
+    if (erro.code === "P2028") return new ErroIndisponivel(undefined, { transacao: tipoDaTransacao(erro.message) });
     const causa = causaDoAdaptador(erro.meta);
     const unicidadeNoSql = erro.code === "P2010" && causa["kind"] === "UniqueConstraintViolation";
     if (erro.code === "P2002" || unicidadeNoSql) return new ErroDeConflito(camposRepetidos(erro.meta));

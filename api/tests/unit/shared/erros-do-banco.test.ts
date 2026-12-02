@@ -103,6 +103,33 @@ describe("traduzirErroDoBanco", () => {
     expect(traduzirErroDoBanco(erroDoPrisma("P2028"))).toBeInstanceOf(ErroIndisponivel);
   });
 
+  // As mensagens são as do Prisma 7.10.1 (TransactionManagerError); o teste de integração do banco confere as reais.
+  it.each([
+    ["Transaction API error: Unable to start a transaction in the given time.", "nao_comecou"],
+    [
+      "Transaction API error: A query cannot be executed on an expired transaction. The timeout for this transaction was 8000 ms, however 8012 ms passed since the start of the transaction.",
+      "prazo_vencido",
+    ],
+    [
+      "Transaction API error: Transaction already closed: A query cannot be executed on a committed transaction.",
+      "transacao_fechada",
+    ],
+    [
+      "Transaction API error: Transaction already closed: A query cannot be executed on a transaction that was rolled back.",
+      "transacao_fechada",
+    ],
+    ["Transaction API error: Transaction not found. Transaction ID is invalid.", "transacao_fechada"],
+    ["Transaction API error: Internal Consistency Error: algo", "outro"],
+  ])("o P2028 diz o tipo, para o log (%s → %s)", (mensagem, tipo) => {
+    const erro = new Prisma.PrismaClientKnownRequestError(mensagem, { code: "P2028", clientVersion: "7.10.1" });
+
+    expect(traduzirErroDoBanco(erro)).toMatchObject({ transacao: tipo });
+  });
+
+  it("os outros 503 do banco não têm tipo de transação", () => {
+    expect((traduzirErroDoBanco(erroDoPrisma("P1001")) as ErroIndisponivel).transacao).toBeUndefined();
+  });
+
   it.each(["ConnectionClosed", "SocketTimeout", "TooManyConnections"])(
     "transforma P2010 com kind %s em ErroIndisponivel",
     (kind) => {

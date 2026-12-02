@@ -166,3 +166,39 @@ describe("formato único de erro", () => {
     expect(resposta.headers["content-type"]).toMatch(/^application\/json/);
   });
 });
+
+describe("P2028 no log da aplicação: o tipo, sem a mensagem do Prisma", () => {
+  const p2028 = (mensagem: string) =>
+    new Prisma.PrismaClientKnownRequestError(mensagem, { code: "P2028", clientVersion: "7.10.1" });
+
+  it.each([
+    ["Transaction API error: Unable to start a transaction in the given time.", "nao_comecou", 40],
+    [
+      "Transaction API error: A query cannot be executed on an expired transaction. The timeout for this transaction was 8000 ms, however 8012 ms passed since the start of the transaction.",
+      "prazo_vencido",
+      40,
+    ],
+    [
+      "Transaction API error: Transaction already closed: A query cannot be executed on a committed transaction.",
+      "transacao_fechada",
+      50,
+    ],
+  ])("503 para o cliente; o log diz o tipo (%s → %s)", async (mensagem, tipo, nivel) => {
+    const { app: outra, log } = await appDeTeste();
+    outra.get("/teste/transacao", ROTA_PUBLICA_DE_TESTE, () => {
+      throw p2028(mensagem);
+    });
+    await outra.ready();
+
+    const resposta = await outra.inject({ method: "GET", url: "/teste/transacao" });
+    await outra.close();
+
+    expect(resposta.statusCode).toBe(503);
+    const linhas = log()
+      .trim()
+      .split("\n")
+      .map((texto) => JSON.parse(texto) as Record<string, unknown>);
+    expect(linhas).toContainEqual(expect.objectContaining({ level: nivel, codigo: "P2028", transacao: tipo }));
+    expect(log()).not.toContain("Transaction");
+  });
+});

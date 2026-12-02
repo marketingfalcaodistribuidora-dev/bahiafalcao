@@ -196,6 +196,47 @@ describe("tradução dos erros do banco", () => {
   });
 });
 
+describe("o tipo do P2028, com os erros reais do Prisma (para o log)", () => {
+  it("usar a transação depois de confirmada: transacao_fechada (defeito de programação)", async () => {
+    let usarDepois: () => Promise<unknown> = () => Promise.resolve();
+    await banco.administracao.$transaction(async (tx) => {
+      usarDepois = () => tx.$executeRaw`SELECT 2`;
+      await tx.$executeRaw`SELECT 1`;
+    });
+
+    const erro = await erroTraduzido(usarDepois());
+
+    expect(erro).toMatchObject({ transacao: "transacao_fechada" });
+  });
+
+  it("passar do prazo da transação: prazo_vencido", async () => {
+    const erro = await erroTraduzido(
+      banco.administracao.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_sleep(0.3)`;
+          await tx.$executeRaw`SELECT 1`;
+        },
+        { timeout: 100 },
+      ),
+    );
+
+    expect(erro).toMatchObject({ transacao: "prazo_vencido" });
+  });
+
+  it("não conseguir conexão a tempo de começar: nao_comecou", async () => {
+    const pequeno = criarBanco({ url: doArquivo.url, conexoes: { publico: 1, administracao: 1 } });
+    const presa = await pequeno.pools.administracao.connect();
+
+    const erro = await erroTraduzido(
+      pequeno.administracao.$transaction((tx) => tx.$executeRaw`SELECT 1`, { maxWait: 50 }),
+    );
+
+    presa.release();
+    await pequeno.fechar();
+    expect(erro).toMatchObject({ transacao: "nao_comecou" });
+  });
+});
+
 describe("contagem de consultas (CA8.3)", () => {
   it("conta as consultas dos dois clientes", async () => {
     const contado = criarBanco({

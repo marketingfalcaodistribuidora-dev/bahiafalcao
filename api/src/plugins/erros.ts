@@ -3,7 +3,7 @@
 // (campos só quando há), sem stack trace, SQL ou detalhe interno. O erro inesperado é
 // registrado no log com o tipo, o id da requisição e a pilha, mas nunca com a mensagem,
 // que pode trazer dados pessoais.
-import type { FastifyError, FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import {
   ErroDeDominio,
@@ -12,6 +12,7 @@ import {
   ErroMuitoGrande,
   ErroNaoEncontrado,
   ErroTipoNaoSuportado,
+  type TipoDaTransacao,
 } from "../shared/erros.js";
 import { codigoDoPostgres, traduzirErroDoBanco } from "../shared/erros-do-banco.js";
 
@@ -89,6 +90,16 @@ function codigosDoErro(erro: FastifyError): { codigo?: string; codigoDoBanco?: s
   };
 }
 
+/**
+ * O P2028 vira 503 para o cliente, mas o log diz o tipo: "transação fechada" é defeito de programação (error); não
+ * começar ou vencer o prazo é passageiro (warn). Só o código e o tipo, nunca a mensagem do Prisma.
+ */
+function registrarTransacao(pedido: FastifyRequest, transacao: TipoDaTransacao): void {
+  const dados = { codigo: "P2028", transacao };
+  if (transacao === "transacao_fechada") pedido.log.error(dados, "transação interativa usada depois de fechada");
+  else pedido.log.warn(dados, "transação interativa recusada pelo banco");
+}
+
 export function registrarErros(app: FastifyInstance): void {
   // O limite de requisições vale também para rota que não existe (contra varredura de rotas).
   app.setNotFoundHandler({ preHandler: app.rateLimit() }, (_pedido, resposta) =>
@@ -97,6 +108,7 @@ export function registrarErros(app: FastifyInstance): void {
 
   app.setErrorHandler((erro: FastifyError, pedido, resposta) => {
     const deDominio = comoErroDeDominio(erro);
+    if (deDominio instanceof ErroIndisponivel && deDominio.transacao) registrarTransacao(pedido, deDominio.transacao);
     if (deDominio) return responder(resposta, deDominio);
 
     pedido.log.error({ tipo: erro.name, ...codigosDoErro(erro), ...pilhaSemMensagem(erro) }, "erro inesperado");

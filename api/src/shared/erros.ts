@@ -207,14 +207,24 @@ export class ErroMuitasRequisicoes extends ErroDeDominio {
  * O serviço não deu conta agora (pool sem conexão livre, banco fora do ar, fila de hash cheia): 503.
  * Com `retryAfterSegundos`, a resposta manda esperar esse tempo (cabeçalho Retry-After).
  */
+/**
+ * O tipo de um P2028 (transação interativa recusada pelo Prisma), só para o log da aplicação: "não começou" (pool
+ * cheio) e "prazo vencido" (travas disputadas) são passageiros; "transação fechada" (usar a transação depois do
+ * fim) é defeito de programação. Para o cliente, os três são o mesmo 503.
+ */
+export type TipoDaTransacao = "nao_comecou" | "prazo_vencido" | "transacao_fechada" | "outro";
+
 export class ErroIndisponivel extends ErroDeDominio {
   override readonly name = "ErroIndisponivel";
   readonly codigo = "indisponivel";
   readonly status = 503;
   readonly retryAfterSegundos?: number;
+  /** Só quando veio de um P2028: o tipo, para o log (nunca vai na resposta). */
+  readonly transacao?: TipoDaTransacao;
 
-  constructor(retryAfterSegundos?: number) {
+  constructor(retryAfterSegundos?: number, detalhes: { transacao?: TipoDaTransacao } = {}) {
     super("O serviço está indisponível no momento. Tente de novo em instantes.");
     if (retryAfterSegundos !== undefined) this.retryAfterSegundos = retryAfterSegundos;
+    if (detalhes.transacao) this.transacao = detalhes.transacao;
   }
 }
