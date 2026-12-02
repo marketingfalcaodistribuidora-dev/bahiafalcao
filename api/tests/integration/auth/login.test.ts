@@ -45,6 +45,7 @@ let filaDeTarefas: FilaDeTarefas;
 let hashesCalculados = 0;
 let servico: ServicoDeLogin;
 let logDeSeguranca: string[];
+let tentativasNovas = 0;
 
 const prisma = () => banco.administracao;
 const relogio = { agora: () => agora };
@@ -97,6 +98,11 @@ function montar(ajustes: { filaDeHash?: FilaDeHash; email?: EmailSender; filaDoB
     seguranca,
     avisos,
     filaDeTarefas: filaDoBanco,
+    limpeza: {
+      contarTentativaNova: () => {
+        tentativasNovas += 1;
+      },
+    },
   });
 }
 
@@ -370,6 +376,20 @@ describe("bloqueio (RN11, CA5.1, CA7.3)", () => {
     const depois = await prisma().usuario.findUniqueOrThrow({ where: { id: usuario.id } });
     expect(depois.tentativasFalhas).toBe(0);
     expect(await prisma().tentativaDesconhecida.count()).toBe(linhasAntes);
+  });
+
+  it("só a primeira falha de cada e-mail desconhecido conta como tentativa nova para o teto da tabela (T015)", async () => {
+    montar();
+    const usuario = await pessoa();
+    tentativasNovas = 0;
+
+    await falhaDe(entrar("novato-do-teto@exemplo.com", "errada"));
+    const naPrimeira = tentativasNovas;
+    for (let i = 0; i < 6; i++) await falhaDe(entrar("novato-do-teto@exemplo.com", "errada"));
+    await falhaDe(entrar(usuario.email ?? "", "errada"));
+
+    expect(naPrimeira).toBe(1);
+    expect(tentativasNovas).toBe(1);
   });
 
   it("rajada: com a fila de hash cheia só entram no banco os que têm vaga reservada; os outros recebem 503 sem tocar nele", async () => {

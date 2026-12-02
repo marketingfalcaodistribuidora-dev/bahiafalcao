@@ -48,6 +48,8 @@ export interface AppDeAcesso {
   /** Entra pelo login de verdade com um e-mail e uma senha já existentes. */
   entrar(email: string, senha?: string): Promise<SessaoDeTeste>;
   hashDaSenha: string;
+  /** Para o teste abrir a própria conexão (semear em massa, prender uma trava). */
+  urlDoBanco: string;
   fechar(): Promise<void>;
 }
 
@@ -57,6 +59,9 @@ export async function montarAppDeAcesso(
     email?: EmailSender;
     registrarConsultas?: boolean;
     concorrenciaDeHash?: number;
+    hashesPorSegundo?: number;
+    /** Hash contra o qual se confere quem não existe (padrão: um de verdade, caro). */
+    hashFalso?: string;
   } = {},
 ): Promise<AppDeAcesso> {
   const doArquivo: BancoDoArquivo = await criarBancoDoArquivo();
@@ -109,10 +114,10 @@ export async function montarAppDeAcesso(
       email: ajustes.email ?? email,
       filaDeHash: new FilaQueConta({
         concorrencia: ajustes.concorrenciaDeHash ?? 2,
-        hashesPorSegundo: 1000,
+        hashesPorSegundo: ajustes.hashesPorSegundo ?? 1000,
         relogio,
       }),
-      hashFalso: await criarHashFalso(),
+      hashFalso: ajustes.hashFalso ?? (await criarHashFalso()),
     },
   });
   await app.ready();
@@ -157,6 +162,7 @@ export async function montarAppDeAcesso(
     respostas,
     chamar,
     hashDaSenha,
+    urlDoBanco: doArquivo.url,
     entrar,
     async entrarComo(papel) {
       const pessoa = await criarUsuarioNoBanco(banco.administracao, { papel, senhaHash: hashDaSenha });

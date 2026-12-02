@@ -126,6 +126,7 @@ export function montarServicosDeAcesso({
     seguranca,
     avisos,
     filaDeTarefas: filas.banco,
+    limpeza,
   });
 
   const credenciais = criarServicoDeCredenciais({

@@ -23,6 +23,7 @@ import {
 import type { Relogio } from "../../shared/relogio.js";
 import { registrarAtividade } from "../atividades/atividades.js";
 import type { FilaDeTarefas } from "../email/fila-de-tarefas.js";
+import type { Limpeza } from "../limpeza/limpeza.js";
 import { identificadorDoEmail, type LogDeSeguranca } from "../seguranca/seguranca.js";
 import type { Avisos } from "./avisos.js";
 import {
@@ -85,10 +86,13 @@ export interface DependenciasDoLogin {
   seguranca: LogDeSeguranca;
   avisos: Avisos;
   filaDeTarefas: FilaDeTarefas;
+  /** Avisada a cada tentativa nova de e-mail desconhecido, para conferir o teto da tabela (T015). */
+  limpeza: Pick<Limpeza, "contarTentativaNova">;
 }
 
 export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoDeLogin {
-  const { banco, relogio, configuracao, filaDeHash, hashFalso, seguranca, avisos, filaDeTarefas } = dependencias;
+  const { banco, relogio, configuracao, filaDeHash, hashFalso, seguranca, avisos, filaDeTarefas, limpeza } =
+    dependencias;
   const regras = configuracao.bloqueio;
 
   /**
@@ -126,7 +130,11 @@ export function criarServicoDeLogin(dependencias: DependenciasDoLogin): ServicoD
 
     let reserva: Reserva;
     if (real) reserva = await reservarTentativaDoUsuario(banco, { usuarioId: real.id, agora, regras });
-    else reserva = await reservarTentativaDesconhecida(banco, { chave: ident, agora, regras });
+    else {
+      reserva = await reservarTentativaDesconhecida(banco, { chave: ident, agora, regras });
+      // Linha nova (ou vencida que recomeçou): conta para o teto da tabela, sem esperar nem mudar a resposta.
+      if (reserva.numero === 1) limpeza.contarTentativaNova();
+    }
 
     if (reserva.bloqueada) {
       seguranca.registrar("login_bloqueado", { ...comum, ident, usuarioId: real?.id });
