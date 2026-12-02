@@ -40,6 +40,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - Cobertura mínima de 90% conferida por módulo (`src/modules/*`), em `src/plugins` e em `src/shared`; `src/cli` entra na cobertura.
 - Testes: matriz de autorização com sessões reais (desativado e expirada com a linha no banco) e "papel certo, sem CSRF"; varredura de respostas e de logs em todas as rotas; entrada e limites; `atividade` de cada ação; consultas por leitura; CA1.9, CA7.5 e CA5.10 pelo HTTP; CA4.3 com ordem forçada; ramos de Minha conta e da instalação; códigos de saída dos comandos.
 
+### Adicionado (T015, em andamento: falta ligar)
+
+- Limpeza em lotes de 5.000 (`modules/limpeza`), com pausa e prazo de 60 s: contadores de e-mail desconhecido, sessões e links vencidos e `atividade` de mais de 12 meses; acima de 200 mil linhas em `tentativa_desconhecida`, alerta `tentativas_desconhecidas_acima_do_limite` e apaga já as vencidas. **Ainda sem gatilho:** nada a chama na API (espera a D35).
+
 ### Corrigido (review-gate do bloco C)
 
 - Redefinir ou trocar a senha cancela a troca de e-mail pendente: quem pediu a troca com a senha roubada não a confirma depois que a dona troca a senha (RN15).

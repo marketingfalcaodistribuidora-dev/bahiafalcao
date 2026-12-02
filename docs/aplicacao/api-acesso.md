@@ -295,3 +295,20 @@ O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 - **Cobertura por parte.** O `vitest.config.ts` confere 90% (linhas, ramos, funções e instruções) em **cada** módulo de `src/modules/`, em `src/plugins/` e em `src/shared/`, além do global: antes, um módulo abaixo de 90% se escondia atrás dos outros (instalação estava em 81% de ramos e Minha conta em 87%). Os ramos que faltavam ganharam teste (fila de hash sem vaga, pessoa desativada durante os hashes, a corrida do e-mail no `criar-admin`, banco fora do ar). `src/cli/` entrou na cobertura, menos os dois arquivos de entrada (`criar-admin.ts` e `recuperar-admin.ts`), que só ligam as peças e rodam como processo nos testes de integração.
 
 **Por quê.** A matriz unitária usava um autenticador falso, e o desativado e a sessão expirada eram só cookies inventados: não provavam que a sessão de uma pessoa desativada, ainda no banco, deixa de valer. As varreduras percorrem tudo de uma vez, para que uma rota nova ou um log novo que vaze apareça mesmo que ninguém lembre de testar aquele caso.
+
+## Limpeza periódica (T015, em andamento)
+
+**Estado.** A limpeza e a conferência do teto existem e estão testadas, mas **nada as chama ainda**: o gatilho horário, a parada no desligamento e a conferência a cada 1.000 inserções esperam a D35 (o que fazer quando a limpeza falha). Enquanto isso, `tentativa_desconhecida` continua crescendo: segue bloqueante antes de qualquer merge.
+
+**O quê.** `api/src/modules/limpeza/`: `limpar()` apaga o que venceu e `conferirTeto()` cuida de `tentativa_desconhecida` quando passa de 200 mil linhas (CA5.7).
+
+| Tabela | Sai quando | Fica |
+|---|---|---|
+| `tentativa_desconhecida` | passou da janela do bloqueio **e** não há pausa em vigor | bloqueada ou dentro da janela |
+| `sessao` | `expira_em` já passou | a que ainda vale |
+| `token` | `expira_em` já passou **e** foi criado há 1 h ou mais | o da última hora (ainda conta no limite de pedidos, CA5.2) e o invalidado que não venceu |
+| `atividade` | mais de 12 meses (RN25, D22) | a de exatos 12 meses |
+
+**Como.** Lotes de 5.000 pela chave primária, pausa de 100 ms entre eles, fim no lote que apaga menos de 5.000 e prazo total de 60 s (o que sobra fica para a próxima). Os contadores vão primeiro, porque são a tabela que quem ataca faz crescer. O teto usa a estimativa do catálogo (`pg_class.reltuples`, a do último ANALYZE ou VACUUM), nunca `count(*)`: acima dele, alerta `tentativas_desconhecidas_acima_do_limite` e apaga já as vencidas, sem nunca deixar de criar linha (CA7.3).
+
+**Por quê.** O lote usa `FOR UPDATE SKIP LOCKED`: a linha que outra transação está usando fica para a próxima, então a limpeza não espera trava e não apaga um contador que acabou de ser renovado. Medido em 02/12/2026 na máquina de desenvolvimento, com 100 mil linhas vencidas por tabela, os lotes medidos (os de tentativas e parte dos de sessões) ficaram entre 12 e 19 ms; o teste exige menos de 1 s em cada um.
