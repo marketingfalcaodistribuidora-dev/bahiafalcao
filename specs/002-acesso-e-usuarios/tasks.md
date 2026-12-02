@@ -1,7 +1,7 @@
 # Tarefas 002: Acesso e usuários (Fase 1 da API do catálogo)
 
 - **Plano:** [plan.md](./plan.md) (aprovado em 24/11/2026)
-- **Progresso:** 14 de 17 (bloco C aprovado)
+- **Progresso:** 15 de 17 (bloco C aprovado)
 
 Regras:
 - cada tarefa leva **até 2 h** e traz **o teste antes do código**, com a falha mostrada (mesmo formato da Fase 0, decisão R11: teste e código na mesma tarefa, nunca o código antes);
@@ -84,7 +84,7 @@ Regras:
   - **vindos do review-gate C:** limite por IP ou por pessoa nas duas rotas de Minha conta que calculam hash (`PUT /minha-conta/senha` e `PUT /minha-conta` com `emailNovo`: com a senha certa, um só usuário ocupa o teto global de hashes); contagem de consultas fixada em `GET /usuarios` (autenticação + 1), `GET /minha-conta` e `GET /minha-conta/sessoes`; teste HTTP do CA1.9 (Editor promovido passa a ter 200 em `/usuarios` com a mesma sessão); o aviso "conta bloqueada" conferido no bloqueio por Minha conta; o ramo `cookieAntigo` de aceitar e redefinir pelo HTTP; `src/cli/**` na cobertura, com testes unitários de `executarComando` (códigos 0, 1 e 2 e erro inesperado só com o nome);
   - **vindos da 2ª rodada do review-gate C:** forçar com uma barreira o desfecho "o aceite venceu" no teste do CA4.3 (hoje o reenvio vence quase sempre, porque o aceite calcula o hash antes de travar); limite de cobertura por módulo no `vitest.config.ts` (`src/modules/**` com 90% de ramos; hoje `instalacao` tem 81% e `minha-conta` 87%, e o limite é só global); registrar no log de aplicação o tipo do P2028 (não começou, prazo vencido, transação fechada), porque "transação fechada" é defeito de programação e hoje vira 503 como os outros.
   - Critérios: CA2.8, CA3.10, CA5.3, CA5.4, CA7.6, CA7.7, CA7.8, CA7.9.
-- [ ] T015 Limpeza periódica:
+- [x] T015 Limpeza periódica (feita em 02/12/2026: 31 testes vistos vermelhos pelo comportamento que faltava (12 da limpeza e do teto, 4 da falha por tabela da D35, 10 do gatilho, da parada e da conferência a cada 1.000, 3 do que o servidor liga e do desligamento e 2 do login, um deles pelo HTTP depois de uma rajada de 503) e 5 provados só por mutação temporária, desfeita depois (link da última hora, link invalidado, exatas 200 mil linhas, linha renovada durante a limpeza e contar depois de parar); suíte inteira com cobertura: 1459 testes passando, 98,53% de instruções e 95,01% de ramos, módulo `limpeza` com 93,75% de ramos. Ficou sem teste, por não ser alcançável, o `?? 0` de `estimarTentativas` (a consulta ao catálogo sempre devolve uma linha ou falha)):
   - teste antes: com 100 mil linhas vencidas (sessões, tokens, `tentativa_desconhecida` e `atividade` de mais de 12 meses), a limpeza roda em lotes pela chave primária (cada lote < 1 s, para quando apaga menos de 5.000, pausa curta, prazo de 60 s) e some só o que venceu (a linha ainda bloqueada fica); passar de 200 mil linhas de `tentativa_desconhecida` limpa os vencidos e alerta, sem nunca parar de criar linha;
   - função de limpeza e o gatilho horário no `server.ts` (com `unref`, parado no desligamento);
   - **bloqueante antes de qualquer merge (review-gate B):** `tentativa_desconhecida` só é limpa aqui, junto com o teto de 200 mil linhas e o alerta `tentativas_desconhecidas_acima_do_limite`; testar o teto depois de uma rajada de 503.
@@ -176,5 +176,7 @@ Regras:
 | T014 | Em `PUT /minha-conta`, o limite por IP roda no `preHandler` e só vale para o pedido com `emailNovo` (trocar só o nome fica livre); nessa rota o `LIMITE_IGNORAR_IPS` não se aplica | O achado do review-gate C era sobre as rotas que calculam hash; no `onRequest` o corpo ainda não foi lido. O `allowList` da rota substitui o global, e a lista só serve à medição de performance. |
 | T014 | `src/cli/criar-admin.ts` e `src/cli/recuperar-admin.ts` ficam fora da cobertura (o resto de `src/cli/` entra) | São portas de entrada de processo, como o `server.ts`: só ligam as peças e rodam como processo em `comandos.test.ts`, que a cobertura do v8 não mede. |
 | T014 | A corrida do P2002 em `criar-admin` ganhou teste aqui, e não na T017 | O limite de cobertura por módulo da instalação pedia o ramo. |
-| T015 | O lote é escolhido numa CTE materializada com `FOR UPDATE SKIP LOCKED` antes do `DELETE … WHERE id IN (…)`, em vez do `IN (SELECT … LIMIT)` direto | A forma direta espera a trava de uma linha em uso (o teste parava em 55P03) e, se a espera terminasse, o `IN` não seria recalculado e apagaria a linha recém-renovada. |
+| T015 | O lote é escolhido numa CTE materializada com `FOR UPDATE SKIP LOCKED` antes do `DELETE … WHERE id IN (…)`, em vez do `IN (SELECT … LIMIT)` direto | A forma direta espera a trava de uma linha em uso (o teste parava em 55P03) e, quando a espera termina, apaga a linha recém-renovada (visto por mutação). |
 | T015 | A limpeza fica em `modules/limpeza/`, e não em `modules/atividades/` (plano §4) | Limpa quatro tabelas, não só `atividade`. |
+| T015 | O gatilho é ligado no `servidor.ts` (que o `server.ts` chama), depois de abrir a porta | É onde o app nasce e onde dá para testar; o `server.ts` só trata os sinais. A primeira limpeza roda uma hora depois de subir. |
+| T015 | A conferência do teto conta a primeira falha de cada e-mail desconhecido, e não só o `INSERT` | Uma linha vencida que recomeça também conta: no máximo, confere-se um pouco antes das 1.000 inserções, e a consulta de reserva não muda. |

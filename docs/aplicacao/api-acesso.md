@@ -165,7 +165,7 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 ### Para a T014, T015 e T016
 
 - **T014:** a matriz já tem login e logout com os cinco papéis; falta completar as 20 rotas e o teste "papel certo, sem CSRF" para elas.
-- **T015 (bloqueante antes de qualquer merge):** a tabela `tentativa_desconhecida` só é limpa na limpeza periódica; o teto de 200 mil linhas e o alerta `tentativas_desconhecidas_acima_do_limite` também são dela.
+- **T015 (feita em 02/12/2026; era bloqueante antes de qualquer merge):** a tabela `tentativa_desconhecida` só é limpa na limpeza periódica; o teto de 200 mil linhas e o alerta `tentativas_desconhecidas_acima_do_limite` também são dela.
 - **T016:** o 503 com 50 logins simultâneos, medido com 1, 2 e todas as CPUs (a meta é menos de 100 ms), com `concorrenciaDeHash` calculada para essas CPUs; a contagem de linhas de `tentativa_desconhecida` depois de uma rajada de 503 (deve ser zero novas); o `EXPLAIN` da autenticação com carga concorrente; e o p95 de uma rota pública enquanto o login satura os hashes, com `UV_THREADPOOL_SIZE` 4 contra 8.
 
 ## Aceitar convite, "esqueci a senha" e redefinir senha (T010)
@@ -296,9 +296,7 @@ O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 
 **Por quê.** A matriz unitária usava um autenticador falso, e o desativado e a sessão expirada eram só cookies inventados: não provavam que a sessão de uma pessoa desativada, ainda no banco, deixa de valer. As varreduras percorrem tudo de uma vez, para que uma rota nova ou um log novo que vaze apareça mesmo que ninguém lembre de testar aquele caso.
 
-## Limpeza periódica (T015, em andamento)
-
-**Estado.** A limpeza e a conferência do teto existem e estão testadas, mas **nada as chama ainda**: o gatilho horário, a parada no desligamento e a conferência a cada 1.000 inserções esperam a D35 (o que fazer quando a limpeza falha). Enquanto isso, `tentativa_desconhecida` continua crescendo: segue bloqueante antes de qualquer merge.
+## Limpeza periódica (T015)
 
 **O quê.** `api/src/modules/limpeza/`: `limpar()` apaga o que venceu e `conferirTeto()` cuida de `tentativa_desconhecida` quando passa de 200 mil linhas (CA5.7).
 
@@ -311,4 +309,9 @@ O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 
 **Como.** Lotes de 5.000 pela chave primária, pausa de 100 ms entre eles, fim no lote que apaga menos de 5.000 e prazo total de 60 s (o que sobra fica para a próxima). Os contadores vão primeiro, porque são a tabela que quem ataca faz crescer. O teto usa a estimativa do catálogo (`pg_class.reltuples`, a do último ANALYZE ou VACUUM), nunca `count(*)`: acima dele, alerta `tentativas_desconhecidas_acima_do_limite` e apaga já as vencidas, sem nunca deixar de criar linha (CA7.3).
 
-**Por quê.** O lote usa `FOR UPDATE SKIP LOCKED`: a linha que outra transação está usando fica para a próxima, então a limpeza não espera trava e não apaga um contador que acabou de ser renovado. Medido em 02/12/2026 na máquina de desenvolvimento, com 100 mil linhas vencidas por tabela, os lotes medidos (os de tentativas e parte dos de sessões) ficaram entre 12 e 19 ms; o teste exige menos de 1 s em cada um.
+- **Gatilho:** o `servidor.ts` o liga depois de abrir a porta; roda de hora em hora, com `unref` (a primeira vez, uma hora depois de subir). Uma limpeza por vez: a que chega espera a anterior.
+- **Teto:** o login conta a primeira falha de cada e-mail desconhecido e, na milésima, confere o teto sem esperar; a resposta é a mesma. O 503 da porta não conta nem deixa linha.
+- **Falha (D35):** cada tabela é independente. O rastro é o evento de alerta `limpeza_falhou` no log de segurança, sem a mensagem do erro; não há nova tentativa antes da hora seguinte (ou, no teto, de mais 1.000 tentativas) e a API nunca cai por isso.
+- **Desligamento:** no `onClose` único, a limpeza para ao mesmo tempo que as filas esvaziam: o lote em andamento termina, nenhum outro começa e só então o banco fecha.
+
+**Por quê.** O lote usa `FOR UPDATE SKIP LOCKED`: a linha que outra transação está usando fica para a próxima, então a limpeza não espera trava e não apaga um contador que acabou de ser renovado (a forma direta do plano apagava; visto por mutação). Medido em 02/12/2026 na máquina de desenvolvimento, com 100 mil linhas vencidas por tabela, os lotes medidos (os de tentativas e parte dos de sessões) ficaram entre 12 e 19 ms; o teste exige menos de 1 s em cada um.
