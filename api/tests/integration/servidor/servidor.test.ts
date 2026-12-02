@@ -7,6 +7,7 @@ import { z } from "zod";
 import { iniciarServidor, type Servidor } from "../../../src/servidor.js";
 import type { Banco } from "../../../src/shared/banco.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
+import { criarUsuarioNoBanco } from "../../apoio/fabricas.js";
 
 let doArquivo: BancoDoArquivo;
 
@@ -173,5 +174,72 @@ describe("desligamento gracioso (CA1.4)", () => {
     }
 
     expect(SAIDAS_DO_DESLIGAMENTO).toContain(resultado);
+  });
+});
+describe("limpeza periódica ligada pelo servidor (CA5.7)", () => {
+  const PASSADO = new Date("2020-01-01T00:00:00Z");
+  const POUCO_DEPOIS = new Date("2020-02-01T00:00:00Z");
+  const FUTURO = new Date("2099-01-01T00:00:00Z");
+
+  it("uma hora depois de subir, o que venceu some das quatro tabelas e o que vale fica", async () => {
+    // Só o setInterval é falso: o servidor, o pg e a pausa entre lotes usam os temporizadores de verdade.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const servidor = await iniciarServidor(ambiente(doArquivo.url));
+    const banco = servidor.banco.administracao;
+    const { id: usuarioId } = await criarUsuarioNoBanco(banco);
+    const daSessao = { usuarioId, criadaEm: PASSADO, ultimoUso: PASSADO };
+    const doToken = {
+      usuarioId,
+      tipo: "redefinir_senha" as const,
+      criadoEm: PASSADO,
+    };
+    await banco.sessao.createMany({
+      data: [
+        {
+          ...daSessao,
+          tokenHash: "vencida",
+          expiraEm: POUCO_DEPOIS,
+          limiteEm: POUCO_DEPOIS,
+        },
+        { ...daSessao, tokenHash: "viva", expiraEm: FUTURO, limiteEm: FUTURO },
+      ],
+    });
+    await banco.token.createMany({
+      data: [
+        { ...doToken, hash: "vencido", expiraEm: POUCO_DEPOIS },
+        { ...doToken, hash: "valido", expiraEm: FUTURO },
+      ],
+    });
+    await banco.atividade.createMany({
+      data: [
+        { usuarioId, acao: "antiga", criadoEm: PASSADO },
+        { usuarioId, acao: "recente", criadoEm: FUTURO },
+      ],
+    });
+    // Mais de um lote: a pausa entre eles é a de produção.
+    await banco.$executeRaw`
+      INSERT INTO tentativa_desconhecida (chave, falhas, primeira_falha_em)
+      SELECT 'vencida-' || n, 1, ${PASSADO}::timestamptz FROM generate_series(1, 5001) n`;
+    await banco.tentativaDesconhecida.create({
+      data: { chave: "recente", falhas: 1, primeiraFalhaEm: FUTURO },
+    });
+
+    vi.advanceTimersByTime(60 * 60 * 1000);
+
+    try {
+      // A atividade é a última tabela limpa.
+      await vi.waitFor(
+        async () => {
+          expect((await banco.atividade.findMany()).map((linha) => linha.acao)).toEqual(["recente"]);
+        },
+        { timeout: 10_000 },
+      );
+      expect((await banco.tentativaDesconhecida.findMany()).map((linha) => linha.chave)).toEqual(["recente"]);
+      expect((await banco.sessao.findMany()).map((linha) => linha.tokenHash)).toEqual(["viva"]);
+      expect((await banco.token.findMany()).map((linha) => linha.hash)).toEqual(["valido"]);
+    } finally {
+      await servidor.encerrar();
+      vi.useRealTimers();
+    }
   });
 });

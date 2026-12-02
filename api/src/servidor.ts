@@ -75,6 +75,7 @@ export async function iniciarServidor(
     await app.close();
     throw erro;
   }
+  app.limpeza.iniciar();
   // Com PORTA=0 o sistema escolhe a porta; ela é lida do servidor já aberto.
   const aberto = app.server.address();
   const porta = typeof aberto === "object" && aberto !== null ? aberto.port : configuracao.porta;

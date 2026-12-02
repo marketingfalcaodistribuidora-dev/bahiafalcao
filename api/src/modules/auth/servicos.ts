@@ -1,6 +1,7 @@
 // Monta os serviços de acesso a partir das peças injetadas (spec 002, T009; plano §1): as duas filas de
 // tarefas (banco com concorrência 2, porque o pool de administração tem 5 conexões; envio de e-mail com 5),
 // o log de segurança, os avisos e o login. É aqui que o desligamento sabe o que esperar.
+import { setTimeout as esperar } from "node:timers/promises";
 import type { Configuracao } from "../../config/env.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { derivarSubchaves } from "../../plugins/csrf.js";
@@ -8,6 +9,7 @@ import type { Relogio } from "../../shared/relogio.js";
 import type { EmailSender } from "../email/email.js";
 import { FilaDeTarefas } from "../email/fila-de-tarefas.js";
 import { ligacoesDaAdmin } from "../email/modelos.js";
+import { criarLimpeza, type Limpeza } from "../limpeza/limpeza.js";
 import { criarLogDeSeguranca, type LoggerMinimo } from "../seguranca/seguranca.js";
 import { criarServicoDeMinhaConta, type ServicoDeMinhaConta } from "../minha-conta/servico.js";
 import { criarServicoDeUsuarios, type ServicoDeUsuarios } from "../usuarios/servico.js";
@@ -39,6 +41,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** As filas de segundo plano do acesso (só existe quando o acesso está ligado). */
     filasDeTarefas: FilasDeTarefas;
+    /** A limpeza periódica (só existe quando o acesso está ligado); quem liga o gatilho é o `servidor.ts`. */
+    limpeza: Limpeza;
   }
 }
 
@@ -61,6 +65,7 @@ export function montarServicosDeAcesso({
   usuarios: ServicoDeUsuarios;
   minhaConta: ServicoDeMinhaConta;
   filas: FilasDeTarefas;
+  limpeza: Limpeza;
 } {
   const seguranca = criarLogDeSeguranca(logger);
   const subchaves = derivarSubchaves(configuracao.acesso.segredo);
@@ -91,6 +96,14 @@ export function montarServicosDeAcesso({
       aoDescartar: aoDescartarDa("envio"),
     }),
   };
+
+  const limpeza = criarLimpeza({
+    banco: pecas.banco,
+    relogio,
+    janelaDoBloqueioMin: configuracao.acesso.bloqueio.janelaMin,
+    seguranca,
+    pausar: (ms) => esperar(ms),
+  });
 
   const avisos = criarAvisos({
     banco: pecas.banco,
@@ -159,6 +172,7 @@ export function montarServicosDeAcesso({
     credenciais,
     usuarios,
     minhaConta,
+    limpeza,
     filas: {
       ...filas,
       fechar: () => {

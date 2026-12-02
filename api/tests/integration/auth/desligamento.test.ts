@@ -3,7 +3,8 @@
 // `onClose` na ordem inversa da do registro; por isso o fechamento do banco e o esvaziamento das filas
 // ficam num hook só, na ordem certa. Sem isso, o registro de atividade pendente falhava em silêncio.
 import { Writable } from "node:stream";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { montarApp } from "../../../src/app.js";
 import { registrarAtividade } from "../../../src/modules/atividades/atividades.js";
 import { FilaDeHash } from "../../../src/modules/auth/fila-de-hash.js";
@@ -28,7 +29,7 @@ afterAll(async () => {
 const relogio = { agora: () => AGORA_DE_TESTE.getTime() };
 
 /** Uma API com o acesso ligado, com o PRÓPRIO banco (que o `aoFechar` fecha, como no servidor de verdade). */
-async function subirApi(prazoDoDesligamentoMs?: number) {
+async function subirApi(prazoDoDesligamentoMs?: number, antesDeFecharOBanco: () => unknown = () => undefined) {
   const linhasDoLog: string[] = [];
   const bancoDaApi = criarBanco({ url: doArquivo.url, conexoes: { publico: 1, administracao: 2 } });
   const app = await montarApp({
@@ -48,7 +49,10 @@ async function subirApi(prazoDoDesligamentoMs?: number) {
       filaDeHash: new FilaDeHash({ concorrencia: 1, hashesPorSegundo: 10, relogio }),
       hashFalso: "hash-falso",
     },
-    aoFechar: () => bancoDaApi.fechar(),
+    aoFechar: () => {
+      antesDeFecharOBanco();
+      return bancoDaApi.fechar();
+    },
   });
   await app.ready();
   return { app, bancoDaApi, log: () => linhasDoLog.join("") };
@@ -113,5 +117,53 @@ describe("desligar com tarefas pendentes", () => {
         .split("\n")
         .find((l) => l.includes("fila_pendente_no_desligamento")) ?? "";
     expect(JSON.parse(linha)).toMatchObject({ canal: "seguranca", evento: "fila_pendente_no_desligamento" });
+  });
+});
+describe("desligar com a limpeza em andamento (T015)", () => {
+  const VENCIDA_EM = new Date("2026-11-24T10:00:00Z");
+  const semearVencidas = (quantas: number) =>
+    observador.administracao.$executeRaw`
+      INSERT INTO tentativa_desconhecida (chave, falhas, primeira_falha_em)
+      SELECT 'vencida-' || n, 1, ${VENCIDA_EM}::timestamptz FROM generate_series(1, ${quantas}::int) n`;
+
+  it("o lote em andamento termina ANTES de o banco fechar", async () => {
+    await semearVencidas(1);
+    const ordem: string[] = [];
+    const { app, log } = await subirApi(undefined, () => ordem.push("banco fechado"));
+    // Uma trava de tabela prende o lote no meio até o teste soltar, DEPOIS de o desligamento começar.
+    const trava = new pg.Client({ connectionString: doArquivo.url });
+    await trava.connect();
+    await trava.query("BEGIN");
+    await trava.query("LOCK TABLE tentativa_desconhecida IN ACCESS EXCLUSIVE MODE");
+    const limpando = app.limpeza.limpar().then(() => ordem.push("limpeza terminou"));
+    await vi.waitFor(async () => {
+      const { rows } = await trava.query("SELECT 1 FROM pg_locks WHERE NOT granted");
+      expect(rows).toHaveLength(1);
+    });
+
+    const fechando = app.close();
+    await trava.query("COMMIT");
+    await trava.end();
+    await Promise.all([fechando, limpando]);
+
+    expect(ordem).toEqual(["limpeza terminou", "banco fechado"]);
+    expect(log()).not.toContain("limpeza_falhou");
+    expect(await observador.administracao.tentativaDesconhecida.count()).toBe(0);
+  });
+
+  it("a limpeza para em paralelo com as filas: nenhum lote novo começa enquanto elas esvaziam", async () => {
+    await semearVencidas(20_000);
+    const { app, log } = await subirApi();
+    const limpando = app.limpeza.limpar();
+    // Esta tarefa só acaba quando a limpeza acaba: se a fila fosse esperada primeiro, tudo seria apagado antes.
+    app.filasDeTarefas.banco.agendar("avisos", async () => {
+      await limpando;
+    });
+
+    await app.close();
+
+    expect(await observador.administracao.tentativaDesconhecida.count()).toBeGreaterThan(0);
+    expect(log()).not.toContain("limpeza_falhou");
+    expect(log()).not.toContain("fila_pendente_no_desligamento");
   });
 });

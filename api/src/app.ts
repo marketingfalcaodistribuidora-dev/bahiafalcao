@@ -105,6 +105,7 @@ export async function montarApp({
   if (acesso) {
     const servicos = montarServicosDeAcesso({ logger: app.log, configuracao, relogio, pecas: acesso });
     app.decorate("filasDeTarefas", servicos.filas);
+    app.decorate("limpeza", servicos.limpeza);
     registrarRotasDeAuth(app, {
       login: servicos.login,
       credenciais: servicos.credenciais,
@@ -114,10 +115,11 @@ export async function montarApp({
     registrarRotasDeMinhaConta(app, { minhaConta: servicos.minhaConta, configuracao: configuracao.acesso });
     // UM hook só: o Fastify roda os `onClose` na ordem INVERSA da do registro, então dois hooks
     // fechariam o banco antes de esvaziar as filas. Aqui a ordem é: parar de aceitar, esperar os avisos e
-    // registros pendentes (com prazo) e só então fechar o banco.
+    // registros pendentes (com prazo) e, ao mesmo tempo, o lote da limpeza em andamento (que o próprio corte do
+    // banco limita: 2 s por conexão e 5 s por comando), e só então fechar o banco.
     app.addHook("onClose", async () => {
       servicos.filas.fechar();
-      const esvaziou = await servicos.filas.esvaziar(prazoDoDesligamentoMs);
+      const [esvaziou] = await Promise.all([servicos.filas.esvaziar(prazoDoDesligamentoMs), servicos.limpeza.parar()]);
       // Passou o prazo com trabalho sobrando: avisos e registros se perdem; deixa o rastro (D33).
       if (!esvaziou) seguranca.registrar("fila_pendente_no_desligamento");
       await aoFechar?.();
