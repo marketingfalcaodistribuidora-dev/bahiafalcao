@@ -33,6 +33,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 
 - Comandos de instalação `criar-admin` e `recuperar-admin` (`npm run criar-admin -w api -- --nome … --email …`): primeiro Administrador com convite pendente (se o e-mail falha, o comando falha sem mostrar o link e rodar de novo reenvia) e link de redefinição para um Administrador ativo; a saída nunca traz link, token nem senha; registro em `atividade` sem pessoa (T013).
 
+### Adicionado (fechamento: T014)
+
+- Limite por IP (`LIMITE_ACESSO_POR_IP`) antes do hash em `PUT /api/admin/minha-conta/senha` e em `PUT /api/admin/minha-conta` com `emailNovo`; trocar só o nome não conta no limite.
+- O log da aplicação diz o tipo do P2028 (`nao_comecou`, `prazo_vencido` ou `transacao_fechada`, este em `error`); a resposta continua 503.
+- Cobertura mínima de 90% conferida por módulo (`src/modules/*`), em `src/plugins` e em `src/shared`; `src/cli` entra na cobertura.
+- Testes: matriz de autorização com sessões reais (desativado e expirada com a linha no banco) e "papel certo, sem CSRF"; varredura de respostas e de logs em todas as rotas; entrada e limites; `atividade` de cada ação; consultas por leitura; CA1.9, CA7.5 e CA5.10 pelo HTTP; CA4.3 com ordem forçada; ramos de Minha conta e da instalação; códigos de saída dos comandos.
+
 ### Corrigido (review-gate do bloco C)
 
 - Redefinir ou trocar a senha cancela a troca de e-mail pendente: quem pediu a troca com a senha roubada não a confirma depois que a dona troca a senha (RN15).
