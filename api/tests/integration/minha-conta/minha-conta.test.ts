@@ -66,6 +66,22 @@ class FilaSemPrazo extends FilaDeHash {
   }
 }
 
+/** A fila não tem vaga: nem a primeira reserva passa (503 antes de tocar no banco). */
+class FilaSemVaga extends FilaDeHash {
+  override reservarVaga(): null {
+    return null;
+  }
+}
+
+/** Só a primeira reserva passa: conferir a senha atual roda, mas não sobra vaga para gerar a nova. */
+class FilaComUmaVaga extends FilaDeHash {
+  private reservas = 0;
+  override reservarVaga(): (() => void) | null {
+    this.reservas += 1;
+    return this.reservas === 1 ? super.reservarVaga() : null;
+  }
+}
+
 /** Outra coisa acontece no banco enquanto o hash roda (um Administrador desativa, a dona troca a senha...). */
 class FilaComEfeitoNoMeio extends FilaDeHash {
   constructor(private readonly efeito: () => Promise<unknown>) {
@@ -209,7 +225,26 @@ describe("ver a própria conta (CA1.13)", () => {
   });
 });
 
+describe("pessoa que já não está ativa (a sessão caiu no meio da requisição)", () => {
+  it("ver a conta de quem foi desativado: ErroNaoEncontrado", async () => {
+    const quem = await pessoa({ situacao: "desativado" });
+    const { sessao } = await sessaoDe(quem.id);
+
+    expect(await falhaDe(servico.ver(eu(quem.id, sessao.id)))).toBeInstanceOf(ErroNaoEncontrado);
+  });
+});
+
 describe("trocar o nome (CA1.13)", () => {
+  it("chamado sem nome nem e-mail (fora da rota, que exige um dos dois): devolve a conta como está e nada grava", async () => {
+    const quem = await pessoa({ nome: "Nome Que Fica" });
+    const { sessao } = await sessaoDe(quem.id);
+
+    const { usuario } = await servico.editar(eu(quem.id, sessao.id));
+
+    expect(usuario.nome).toBe("Nome Que Fica");
+    expect(await prisma().atividade.count({ where: { usuarioId: quem.id } })).toBe(0);
+  });
+
   it("vale na hora e fica registrado, sem o nome na atividade", async () => {
     const quem = await pessoa({ nome: "Nome Antigo" });
     const { sessao } = await sessaoDe(quem.id);
@@ -343,6 +378,50 @@ describe("trocar a senha (CA1.13, CA3.11, CA5.10)", () => {
     );
 
     expect(erro).toBeInstanceOf(ErroSessaoExpirada);
+    expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).senhaHash).toBe(hashDaSenha);
+  });
+
+  it("fila de hash sem vaga (503): nem a tentativa é reservada, e a senha não muda (CA5.8)", async () => {
+    montar({ filaDeHash: new FilaSemVaga({ concorrencia: 2, hashesPorSegundo: 1000, relogio }) });
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+
+    const erro = await falhaDe(
+      servico.trocarSenha({ ...eu(quem.id, sessao.id), senhaAtual: SENHA, senhaNova: NOVA_SENHA }),
+    );
+
+    expect(erro).toBeInstanceOf(ErroIndisponivel);
+    const depois = await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } });
+    expect(depois).toMatchObject({ tentativasFalhas: 0, senhaHash: hashDaSenha });
+  });
+
+  it("sem vaga para o segundo hash (gerar a nova): 503 e a senha não muda (CA5.8)", async () => {
+    montar({ filaDeHash: new FilaComUmaVaga({ concorrencia: 2, hashesPorSegundo: 1000, relogio }) });
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+
+    const erro = await falhaDe(
+      servico.trocarSenha({ ...eu(quem.id, sessao.id), senhaAtual: SENHA, senhaNova: NOVA_SENHA }),
+    );
+
+    expect(erro).toBeInstanceOf(ErroIndisponivel);
+    expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).senhaHash).toBe(hashDaSenha);
+  });
+
+  it("desativada enquanto os hashes rodam: a senha não muda (ErroNaoEncontrado)", async () => {
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+    montar({
+      filaDeHash: new FilaComEfeitoNoMeio(() =>
+        prisma().usuario.update({ where: { id: quem.id }, data: { situacao: "desativado" } }),
+      ),
+    });
+
+    const erro = await falhaDe(
+      servico.trocarSenha({ ...eu(quem.id, sessao.id), senhaAtual: SENHA, senhaNova: NOVA_SENHA }),
+    );
+
+    expect(erro).toBeInstanceOf(ErroNaoEncontrado);
     expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).senhaHash).toBe(hashDaSenha);
   });
 
