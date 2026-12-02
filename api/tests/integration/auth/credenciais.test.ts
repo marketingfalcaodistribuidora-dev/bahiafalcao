@@ -5,7 +5,7 @@
 // e o "esqueci" responde sem esperar banco nem e-mail.
 import { Writable } from "node:stream";
 import pino from "pino";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { criarAvisos } from "../../../src/modules/auth/avisos.js";
 import { criarServicoDeCredenciais, type ServicoDeCredenciais } from "../../../src/modules/auth/credenciais.js";
 import { FilaDeHash } from "../../../src/modules/auth/fila-de-hash.js";
@@ -270,6 +270,67 @@ describe("aceitar convite (CA1.2, CA2.5, CA4.2, CA4.3)", () => {
       ]).toContainEqual([desfecho(aceite), desfecho(reenvio), depois.situacao, vivos, sessoes]);
     }
   }, 90_000);
+
+  it("o aceite chega primeiro à linha da pessoa e o reenvio espera atrás dele: o reenvio é recusado (CA4.3, ordem forçada)", async () => {
+    // Sem a barreira, o reenvio vence quase sempre (o aceite calcula o hash antes de travar). Aqui o teste segura a
+    // linha da pessoa numa transação própria; o aceite (já com o hash pronto) para na trava, e só DEPOIS o reenvio
+    // chega e para atrás dele. Liberada a trava, o PostgreSQL entrega a linha na ordem de chegada.
+    const usuarios = criarServicoDeUsuarios({
+      banco: prisma(),
+      relogio,
+      configuracao,
+      email,
+      ligacoes: ligacoesDaAdmin(configuracao.urlDaAdmin),
+      seguranca: criarLogDeSeguranca(pino({ level: "silent" })),
+      filaDeEnvio,
+    });
+    const quemReenvia = await criarUsuarioNoBanco(prisma(), { papel: "admin", senhaHash: hashDaSenha });
+    const pessoa = await convidado();
+    const antigo = await link(pessoa.id, "convite");
+    const esperandoTrava = async (quantos: number) => {
+      await vi.waitFor(
+        async () => {
+          const [linha] = await prisma().$queryRaw<{ esperando: bigint }[]>`
+            SELECT count(*) AS esperando FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          expect(Number(linha?.esperando ?? 0)).toBeGreaterThanOrEqual(quantos);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
+    };
+    let travada!: () => void;
+    const linhaTravada = new Promise<void>((resolver) => {
+      travada = resolver;
+    });
+    let soltar!: () => void;
+    const aSoltar = new Promise<void>((resolver) => {
+      soltar = resolver;
+    });
+    const barreira = prisma().$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM usuario WHERE id = ${pessoa.id}::uuid FOR UPDATE`;
+      travada();
+      await aSoltar;
+    });
+    await linhaTravada;
+
+    const aceite = falhaDe(servico.aceitarConvite(pedido(antigo, NOVA_SENHA)));
+    await esperandoTrava(1);
+    const reenvio = falhaDe(usuarios.reenviarConvite({ id: pessoa.id, por: quemReenvia.id, ip: undefined }));
+    await esperandoTrava(2);
+    soltar();
+    await barreira;
+
+    expect(await aceite).toBeNull();
+    expect((await reenvio)?.constructor.name).toBe("ErroAcaoNaoPermitida");
+    const depois = await prisma().usuario.findUniqueOrThrow({ where: { id: pessoa.id } });
+    expect(depois.situacao).toBe("ativo");
+    expect(
+      await prisma().token.count({
+        where: { usuarioId: pessoa.id, tipo: "convite", usadoEm: null, invalidadoEm: null },
+      }),
+    ).toBe(0);
+    expect(await prisma().sessao.count({ where: { usuarioId: pessoa.id } })).toBe(1);
+  }, 30_000);
 });
 
 describe("link inválido: a mesma resposta, sem calcular hash (CA2.5, CA2.9, CA5.9)", () => {
