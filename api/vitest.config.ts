@@ -3,7 +3,16 @@
 // - "integracao": PostgreSQL real pelo Testcontainers; `npm run test:integration` (precisa do
 //   Docker ligado). A cobertura (`npm run test:coverage`) soma os dois.
 // A performance tem configuração própria (vitest.perf.config.ts), fora da cobertura e do `npm test`.
+import { readdirSync } from "node:fs";
 import { defineConfig } from "vitest/config";
+
+/** O limite de cobertura (linhas, ramos, funções e instruções) de cada parte, conferido à parte. */
+const LIMITE = { lines: 90, branches: 90, functions: 90, statements: 90 };
+// Cada módulo tem o próprio limite (o global sozinho escondia um módulo abaixo de 90% atrás dos outros), e
+// também plugins e shared (api/CLAUDE.md, regra 3). Módulo novo entra sozinho.
+const MODULOS = readdirSync("src/modules", { withFileTypes: true }).filter((item) => item.isDirectory());
+const PARTES = [...MODULOS.map((modulo) => `src/modules/${modulo.name}/**`), "src/plugins/**", "src/shared/**"];
+const LIMITES_POR_PARTE = Object.fromEntries(PARTES.map((parte): [string, typeof LIMITE] => [parte, LIMITE]));
 
 export default defineConfig({
   test: {
@@ -36,19 +45,21 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      // O server.ts (porta de entrada do processo) fica de fora: só liga as peças, testadas aqui.
+      // O server.ts e os dois comandos (portas de entrada de processo) ficam de fora: só ligam as peças, testadas
+      // aqui; os comandos rodam como processo em tests/integration/instalacao/comandos.test.ts.
       include: [
         "src/app.ts",
         "src/servidor.ts",
         "src/desligamento.ts",
         "src/config/**",
+        "src/cli/**",
         "src/modules/**",
         "src/plugins/**",
         "src/shared/**",
       ],
-      exclude: ["src/generated/**"],
+      exclude: ["src/generated/**", "src/cli/criar-admin.ts", "src/cli/recuperar-admin.ts"],
       reporter: ["text", "html"],
-      thresholds: { lines: 90, branches: 90, functions: 90, statements: 90 },
+      thresholds: { ...LIMITE, ...LIMITES_POR_PARTE },
     },
   },
 });
