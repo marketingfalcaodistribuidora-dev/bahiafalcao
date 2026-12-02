@@ -1,7 +1,7 @@
 // Limpeza periódica (spec 002, T015; CA5.7; CA1.15; CA5.2; CA7.3; RN25): some só o que venceu, em lotes de
 // 5.000, com pausa entre eles e prazo de 60 s. Relógio e pausa são do teste: nada aqui espera de verdade.
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { devolverTentativaDesconhecida, reservarTentativaDesconhecida } from "../../../src/modules/auth/bloqueio.js";
 import { contarPedidosNaUltimaHora } from "../../../src/modules/auth/tokens.js";
 import { criarLimpeza } from "../../../src/modules/limpeza/limpeza.js";
@@ -209,6 +209,30 @@ describe("some só o que venceu (CA5.7)", () => {
     });
 
     expect((await prisma().tentativaDesconhecida.findMany()).map((linha) => linha.chave)).toEqual(["em-uso"]);
+  });
+
+  it("a linha renovada por uma transação que termina enquanto a limpeza roda fica, com a contagem nova", async () => {
+    await criarTentativa("renovada", antes(HORA));
+    let terminou = false;
+    let limpando!: Promise<void>;
+
+    await prisma().$transaction(async (tx) => {
+      await reservarTentativaDesconhecida(tx, { chave: "renovada", agora: AGORA_DE_TESTE, regras });
+      limpando = montar()
+        .limpeza.limpar()
+        .then(() => {
+          terminou = true;
+        });
+      // Só confirma a renovação com a limpeza já decidida: terminada, ou parada na trava desta transação.
+      await vi.waitFor(async () => {
+        const { rows } = await semeador.query("SELECT 1 FROM pg_locks WHERE NOT granted");
+        expect(terminou || rows.length > 0).toBe(true);
+      });
+    });
+    await limpando;
+
+    const [linha] = await prisma().tentativaDesconhecida.findMany();
+    expect(linha).toMatchObject({ chave: "renovada", primeiraFalhaEm: AGORA_DE_TESTE });
   });
 });
 
