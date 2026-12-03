@@ -51,9 +51,9 @@ import type { LogDeSeguranca } from "../seguranca/seguranca.js";
 import { contarEnviosDe, travarEnviosDe } from "../usuarios/usuarios.repositorio.js";
 import {
   emailEmUso,
-  emailPendente,
   gravarEmail,
   gravarNome,
+  lerMinhaConta,
   lerMinhaLinha,
   lerNomeEEmail,
   type MinhaLinha,
@@ -129,7 +129,7 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
     return linha;
   }
 
-  const paraSaida = (linha: MinhaLinha, nome = linha.nome): MinhaConta["usuario"] => ({
+  const paraSaida = (linha: Omit<MinhaLinha, "senhaHash">, nome = linha.nome): MinhaConta["usuario"] => ({
     id: linha.id,
     nome,
     email: linha.email,
@@ -195,13 +195,12 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
 
   return {
     async ver(quem) {
-      const agora = agoraDate();
-      const linha = await minhaLinha(quem.usuarioId);
-      const pendente = await emailPendente(banco, { usuarioId: quem.usuarioId, agora });
+      const linha = await lerMinhaConta(banco, { id: quem.usuarioId, agora: agoraDate() });
+      if (!linha) throw new ErroNaoEncontrado();
       return {
         usuario: paraSaida(linha),
         csrfToken: gerarTokenCsrf(dependencias.chaveCsrf, quem.sessaoId),
-        ...(pendente && { emailPendente: pendente }),
+        ...(linha.emailPendente && { emailPendente: linha.emailPendente }),
       };
     },
 

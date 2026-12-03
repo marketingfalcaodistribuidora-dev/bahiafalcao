@@ -1,6 +1,6 @@
 // Acesso a dados de "Minha conta" (spec 002, T012). Só Prisma e SQL, sem regra: quem decide o que é
 // permitido é o `servico.ts`. O que grava recebe uma TRANSAÇÃO.
-import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
+import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 
 type Cliente = PrismaClient | Prisma.TransactionClient;
 type Transacao = Prisma.TransactionClient;
@@ -25,17 +25,31 @@ export async function lerMinhaLinha(cliente: Cliente, id: string): Promise<Minha
   return { ...linha, nome: linha.nome, email: linha.email, senhaHash: linha.senhaHash };
 }
 
-/** O e-mail novo de uma troca ainda pendente (link vigente), ou null. */
-export async function emailPendente(
+/** O que a tela de Minha conta mostra: a pessoa, sem o hash da senha, e o e-mail de uma troca ainda pendente. */
+export type MinhaConta = Omit<MinhaLinha, "senhaHash"> & { emailPendente: string | null };
+
+/**
+ * A pessoa logada e a troca de e-mail pendente (link vigente, o mais novo) numa consulta só, sem ler o hash da senha.
+ * Null se não está ativa.
+ */
+export async function lerMinhaConta(
   cliente: Cliente,
-  { usuarioId, agora }: { usuarioId: string; agora: Date },
-): Promise<string | null> {
-  const token = await cliente.token.findFirst({
-    where: { usuarioId, tipo: "trocar_email", usadoEm: null, invalidadoEm: null, expiraEm: { gt: agora } },
-    orderBy: { criadoEm: "desc" },
-    select: { emailNovo: true },
-  });
-  return token?.emailNovo ?? null;
+  { id, agora }: { id: string; agora: Date },
+): Promise<MinhaConta | null> {
+  const linhas = await cliente.$queryRaw<
+    (Omit<MinhaConta, "nome" | "email"> & { nome: string | null; email: string | null })[]
+  >(
+    Prisma.sql`
+    SELECT u.id, u.nome, u.email, u.papel, u.ultimo_acesso AS "ultimoAcesso", u.criado_em AS "criadoEm",
+      (SELECT t.email_novo FROM token t
+        WHERE t.usuario_id = u.id AND t.tipo = 'trocar_email' AND t.usado_em IS NULL AND t.invalidado_em IS NULL
+          AND t.expira_em > ${agora}::timestamptz
+        ORDER BY t.criado_em DESC LIMIT 1) AS "emailPendente"
+    FROM usuario u WHERE u.id = ${id}::uuid AND u.situacao = 'ativo'`,
+  );
+  const linha = linhas[0];
+  if (!linha?.nome || !linha.email) return null;
+  return { ...linha, nome: linha.nome, email: linha.email };
 }
 
 /** Alguém (inclusive convidado ou desativado) já tem este e-mail? */

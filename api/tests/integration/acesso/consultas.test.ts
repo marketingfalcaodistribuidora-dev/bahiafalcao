@@ -44,8 +44,14 @@ describe("consultas por leitura (autenticação + o número fixo da rota)", () =
     expect(await consultasDe("/usuarios")).toBe(1 + 1);
   });
 
-  it("GET /minha-conta: a autenticação e 2 consultas (a pessoa e a troca de e-mail pendente)", async () => {
-    expect(await consultasDe("/minha-conta")).toBe(1 + 2);
+  it("GET /minha-conta: a autenticação e 1 consulta (a pessoa e a troca de e-mail pendente juntas)", async () => {
+    expect(await consultasDe("/minha-conta")).toBe(1 + 1);
+  });
+
+  it("GET /minha-conta não lê o hash da senha (só mostra a pessoa)", async () => {
+    await consultasDe("/minha-conta");
+
+    expect(consultas.textos().filter((sql) => sql.includes("senha_hash"))).toEqual([]);
   });
 
   it("GET /minha-conta/sessoes: a autenticação e 1 consulta, com 4 sessões abertas", async () => {
