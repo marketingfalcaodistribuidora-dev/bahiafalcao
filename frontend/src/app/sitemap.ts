@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { images } from "@/lib/images";
 import { site } from "@/lib/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -8,10 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: new Date(),
       changeFrequency: "monthly",
       priority: 1,
-      images: [
-        `${site.url}/images/fachada-falcao-distribuidora-feira-de-santana.webp`,
-        `${site.url}/images/bahia-falcao-distribuidora-de-ferramentas.webp`,
-      ],
+      images: [`${site.url}${images.fachada.src}`, `${site.url}${images.interior.src}`],
     },
   ];
 }
