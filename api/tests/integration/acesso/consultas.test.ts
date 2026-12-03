@@ -4,9 +4,17 @@
 // de cada uma). O "último uso" é gravado no máximo uma vez por minuto por sessão: a primeira leitura depois do login
 // o grava (mais 1); as medidas abaixo vêm depois dela, no mesmo minuto.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { emitirToken } from "../../../src/modules/auth/tokens.js";
 import { contarConsultas } from "../../apoio/contar-consultas.js";
-import { BASE, montarAppDeAcesso, type AppDeAcesso, type SessaoDeTeste } from "../../apoio/app-de-acesso.js";
-import { criarUsuarioNoBanco } from "../../apoio/fabricas.js";
+import {
+  BASE,
+  NOVA_SENHA,
+  SENHA,
+  montarAppDeAcesso,
+  type AppDeAcesso,
+  type SessaoDeTeste,
+} from "../../apoio/app-de-acesso.js";
+import { AGORA_DE_TESTE, criarUsuarioNoBanco } from "../../apoio/fabricas.js";
 
 let api: AppDeAcesso;
 let admin: SessaoDeTeste;
@@ -42,5 +50,33 @@ describe("consultas por leitura (autenticação + o número fixo da rota)", () =
 
   it("GET /minha-conta/sessoes: a autenticação e 1 consulta, com 4 sessões abertas", async () => {
     expect(await consultasDe("/minha-conta/sessoes")).toBe(1 + 1);
+  });
+});
+
+describe("o que cada escrita devolve do banco", () => {
+  const escrever = (url: string, method: "PUT" | "POST" | "DELETE", payload: Record<string, unknown>) =>
+    api.app.inject({ method, url: `${BASE}${url}`, headers: admin.cabecalhos, payload });
+
+  it("alterar a pessoa (nome, papel, situação, bloqueio, e-mail, senha, exclusão) nunca traz o hash da senha", async () => {
+    const pessoa = await criarUsuarioNoBanco(api.banco.administracao);
+    const troca = { usuarioId: pessoa.id, tipo: "trocar_email", emailNovo: "novo@exemplo.com" } as const;
+    const { token } = await api.banco.administracao.$transaction((tx) =>
+      emitirToken(tx, { ...troca, validadeMs: 60_000, agora: AGORA_DE_TESTE }),
+    );
+    consultas.zerar();
+
+    const respostas = [
+      await escrever("/minha-conta", "PUT", { nome: "Outro Nome" }),
+      await escrever(`/usuarios/${pessoa.id}`, "PUT", { nome: "Outro Nome", papel: "admin" }),
+      await escrever(`/usuarios/${pessoa.id}/desbloquear`, "POST", { enviarLinkDeSenha: false }),
+      await escrever("/confirmar-troca-email", "POST", { token }),
+      await escrever(`/usuarios/${pessoa.id}/desativar`, "POST", {}),
+      await escrever(`/usuarios/${pessoa.id}/reativar`, "POST", {}),
+      await escrever(`/usuarios/${pessoa.id}`, "DELETE", { confirmacao: "EXCLUIR" }),
+      await escrever("/minha-conta/senha", "PUT", { senhaAtual: SENHA, senhaNova: NOVA_SENHA }),
+    ];
+
+    expect(respostas.map((resposta) => resposta.statusCode)).toEqual([200, 200, 200, 204, 200, 200, 204, 204]);
+    expect(consultas.textos().filter((sql) => /RETURNING.*senha_hash/s.test(sql))).toEqual([]);
   });
 });

@@ -44,11 +44,11 @@ export async function emailEmUso(tx: Transacao, email: string): Promise<boolean>
 }
 
 export async function gravarNome(tx: Transacao, { id, nome }: { id: string; nome: string }): Promise<void> {
-  await tx.usuario.update({ where: { id }, data: { nome } });
+  await tx.usuario.update({ where: { id }, data: { nome }, select: { id: true } });
 }
 
 export async function gravarEmail(tx: Transacao, { id, email }: { id: string; email: string }): Promise<void> {
-  await tx.usuario.update({ where: { id }, data: { email } });
+  await tx.usuario.update({ where: { id }, data: { email }, select: { id: true } });
 }
 
 /** Nome e e-mail da pessoa (para os avisos), sem travar. */

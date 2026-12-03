@@ -115,7 +115,11 @@ export async function atualizarNomeEPapel(
   tx: Transacao,
   { id, nome, papel }: { id: string; nome?: string; papel?: "admin" | "editor" },
 ): Promise<void> {
-  await tx.usuario.update({ where: { id }, data: { ...(nome !== undefined && { nome }), ...(papel && { papel }) } });
+  await tx.usuario.update({
+    where: { id },
+    data: { ...(nome !== undefined && { nome }), ...(papel && { papel }) },
+    select: { id: true },
+  });
 }
 
 export async function atualizarSituacao(
@@ -125,6 +129,7 @@ export async function atualizarSituacao(
   await tx.usuario.update({
     where: { id },
     data: { situacao, tentativasFalhas: 0, primeiraFalhaEm: null, bloqueadoAte: null },
+    select: { id: true },
   });
 }
 
@@ -132,6 +137,7 @@ export async function zerarBloqueio(tx: Transacao, id: string): Promise<void> {
   await tx.usuario.update({
     where: { id },
     data: { tentativasFalhas: 0, primeiraFalhaEm: null, bloqueadoAte: null },
+    select: { id: true },
   });
 }
 
@@ -149,6 +155,7 @@ export async function marcarComoExcluido(tx: Transacao, { id, agora }: { id: str
       primeiraFalhaEm: null,
       bloqueadoAte: null,
     },
+    select: { id: true },
   });
 }
 

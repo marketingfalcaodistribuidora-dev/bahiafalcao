@@ -27,6 +27,7 @@ export async function zerarContagemDeErros(cliente: Cliente, usuarioId: string):
   await cliente.usuario.update({
     where: { id: usuarioId },
     data: { tentativasFalhas: 0, primeiraFalhaEm: null, bloqueadoAte: null },
+    select: { id: true },
   });
 }
 
@@ -95,5 +96,6 @@ export async function gravarSenha(
       bloqueadoAte: null,
       ultimoAcesso: agora,
     },
+    select: { id: true },
   });
 }
