@@ -107,3 +107,46 @@ describe("o caminho até o hash de quem usa um link", () => {
     expect(consultas.total()).toBe(1);
   });
 });
+
+describe("desconectar aparelhos: um DELETE só, sem transação em volta", () => {
+  const semOUltimoUso = (textos: string[]) => textos.filter((sql) => !sql.includes('"ultimo_uso"'));
+
+  it("DELETE /minha-conta/sessoes/:id: a autenticação e 1 consulta", async () => {
+    const pessoa = await api.entrarComo("editor");
+    await api.entrar(pessoa.email);
+    // A primeira leitura grava o "último uso" desta sessão (uma vez por minuto, sem a requisição esperar: a gravação
+    // pode terminar depois do zerar, e por isso fica fora da conta).
+    const sessoes = (
+      await api.app.inject({ method: "GET", url: `${BASE}/minha-conta/sessoes`, headers: pessoa.cabecalhos })
+    ).json<{ id: string; atual: boolean }[]>();
+    const alvo = sessoes.find((sessao) => !sessao.atual)?.id ?? "";
+    consultas.zerar();
+
+    const resposta = await api.app.inject({
+      method: "DELETE",
+      url: `${BASE}/minha-conta/sessoes/${alvo}`,
+      headers: pessoa.cabecalhos,
+    });
+
+    expect(resposta.statusCode).toBe(204);
+    expect(semOUltimoUso(consultas.textos())).toHaveLength(1 + 1);
+  });
+
+  it("DELETE /minha-conta/sessoes (sair de todos os outros): a autenticação e 1 consulta", async () => {
+    const pessoa = await api.entrarComo("editor");
+    await api.entrar(pessoa.email);
+    // A primeira leitura grava o "último uso" desta sessão (uma vez por minuto, sem a requisição esperar: a gravação
+    // pode terminar depois do zerar, e por isso fica fora da conta).
+    await api.app.inject({ method: "GET", url: `${BASE}/minha-conta/sessoes`, headers: pessoa.cabecalhos });
+    consultas.zerar();
+
+    const resposta = await api.app.inject({
+      method: "DELETE",
+      url: `${BASE}/minha-conta/sessoes`,
+      headers: pessoa.cabecalhos,
+    });
+
+    expect(resposta.statusCode).toBe(204);
+    expect(semOUltimoUso(consultas.textos())).toHaveLength(1 + 1);
+  });
+});

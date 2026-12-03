@@ -321,12 +321,13 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
 
     async desconectarSessao({ id, ...quem }) {
       // Só as próprias: o `usuarioId` entra na condição, então a de outra pessoa nem é tocada (404 igual).
-      const apagou = await banco.$transaction((tx) => revogarSessao(tx, { usuarioId: quem.usuarioId, sessaoId: id }));
+      // Um DELETE só: não precisa de transação em volta (seriam três idas ao banco em vez de uma).
+      const apagou = await revogarSessao(banco, { usuarioId: quem.usuarioId, sessaoId: id });
       if (!apagou) throw new ErroNaoEncontrado();
     },
 
     async sairDeTodosOsOutros(quem) {
-      await banco.$transaction((tx) => revogarOutrasSessoes(tx, { usuarioId: quem.usuarioId, exceto: quem.sessaoId }));
+      await revogarOutrasSessoes(banco, { usuarioId: quem.usuarioId, exceto: quem.sessaoId });
     },
 
     async confirmarTrocaDeEmail({ token, ip, requisicaoId }) {

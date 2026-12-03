@@ -1,6 +1,6 @@
 // Acesso a dados das sessões (spec 002, T006). Só Prisma, sem regra: quem decide validade, teto e
-// o que mostrar é o `sessoes.ts`. Tudo que apaga ou cria recebe uma transação; "último uso" é uma
-// escrita simples e aceita as duas formas.
+// o que mostrar é o `sessoes.ts`. Criar e apagar todas recebem uma transação; "último uso" e apagar uma ou as
+// outras (um comando só, que não precisa de transação em volta) aceitam as duas formas.
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
 
 type Cliente = PrismaClient | Prisma.TransactionClient;
@@ -36,18 +36,18 @@ export async function atualizarUso(
 
 /** Apaga uma sessão, só se for da pessoa. Devolve quantas linhas saíram (0 ou 1). */
 export async function apagarDaPessoa(
-  tx: Transacao,
+  cliente: Cliente,
   { usuarioId, sessaoId }: { usuarioId: string; sessaoId: string },
 ): Promise<number> {
-  const { count } = await tx.sessao.deleteMany({ where: { id: sessaoId, usuarioId } });
+  const { count } = await cliente.sessao.deleteMany({ where: { id: sessaoId, usuarioId } });
   return count;
 }
 
 export async function apagarOutras(
-  tx: Transacao,
+  cliente: Cliente,
   { usuarioId, exceto }: { usuarioId: string; exceto: string },
 ): Promise<number> {
-  const { count } = await tx.sessao.deleteMany({ where: { usuarioId, id: { not: exceto } } });
+  const { count } = await cliente.sessao.deleteMany({ where: { usuarioId, id: { not: exceto } } });
   return count;
 }
 

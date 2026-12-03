@@ -228,13 +228,16 @@ export async function tocarSessao(
 }
 
 /** Revoga uma sessão da própria pessoa. `false` se não existia ou era de outra pessoa. */
-export async function revogarSessao(tx: Transacao, dados: { usuarioId: string; sessaoId: string }): Promise<boolean> {
-  return (await apagarDaPessoa(tx, dados)) > 0;
+export async function revogarSessao(
+  cliente: Cliente,
+  dados: { usuarioId: string; sessaoId: string },
+): Promise<boolean> {
+  return (await apagarDaPessoa(cliente, dados)) > 0;
 }
 
 /** "Sair de todos os outros": apaga as sessões da pessoa menos a atual. Devolve quantas saíram. */
-export function revogarOutrasSessoes(tx: Transacao, dados: { usuarioId: string; exceto: string }): Promise<number> {
-  return apagarOutras(tx, dados);
+export function revogarOutrasSessoes(cliente: Cliente, dados: { usuarioId: string; exceto: string }): Promise<number> {
+  return apagarOutras(cliente, dados);
 }
 
 /** Troca de senha, desativação, exclusão: apaga todas as sessões da pessoa. */
