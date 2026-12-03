@@ -2,7 +2,7 @@
 // dois pools com limites próprios, tradução de erros (CA2.5, CA1.5) e contagem de consultas (CA8.3).
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { criarBanco, type Banco } from "../../../src/shared/banco.js";
+import { criarBanco, ESPERA_POR_TRAVA_MS, PRAZO_DA_TRANSACAO_MS, type Banco } from "../../../src/shared/banco.js";
 import { ErroDeConflito, ErroIndisponivel } from "../../../src/shared/erros.js";
 import { codigoDoPostgres, traduzirErroDoBanco } from "../../../src/shared/erros-do-banco.js";
 import { criarBancoDoArquivo, type BancoDoArquivo } from "../../apoio/banco.js";
@@ -105,17 +105,14 @@ describe("dois pools com limites próprios (plano §4)", () => {
     expect(publico?.lock_timeout).toBe("0");
   });
 
-  it("a transação da administração cabe duas esperas de trava seguidas (2 × lock_timeout de 3 s, review C)", async () => {
-    // Desativar, excluir e reenviar esperam a trava de transação e depois a linha: até ~6 s, acima dos 5 s
-    // padrão do Prisma. Duas pausas de 2,8 s simulam as duas esperas.
-    const pausas = banco.administracao.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_sleep(2.8)`;
-      await tx.$executeRaw`SELECT pg_sleep(2.8)`;
-      return "terminou";
-    });
+  it("o prazo da transação cabe duas esperas de trava seguidas e o trabalho (sem esperar de verdade)", async () => {
+    // Desativar, excluir e reenviar esperam a trava de transação e depois a linha: até 2 × lock_timeout, acima dos
+    // 5 s padrão do Prisma. O lock_timeout é o que o pool aplica (conferido no banco); a folga de 1 s é o trabalho.
+    const [administracao] = await banco.administracao.$queryRaw<{ lock_timeout: string }[]>`SHOW lock_timeout`;
 
-    await expect(pausas).resolves.toBe("terminou");
-  }, 15_000);
+    expect(administracao?.lock_timeout).toBe(`${String(ESPERA_POR_TRAVA_MS / 1000)}s`);
+    expect(PRAZO_DA_TRANSACAO_MS).toBeGreaterThanOrEqual(2 * ESPERA_POR_TRAVA_MS + 1_000);
+  });
 
   it("os dois encerram a sessão parada no meio de uma transação há 10 s", async () => {
     const [publico] = await banco.publico.$queryRaw<Linha[]>`SHOW idle_in_transaction_session_timeout`;

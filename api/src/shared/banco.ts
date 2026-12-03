@@ -22,7 +22,10 @@ const CONEXAO_OCIOSA_MS = 30_000;
  * Prisma não cancela o que está rodando), então a conexão pode ficar presa até ~8 s + 5 s. Estourar vira
  * P2028, que é 503. Vale também para o pool público, que hoje não usa transação (revisar na Fase 4).
  */
-const TRANSACAO = { maxWait: ESPERA_POR_CONEXAO_MS, timeout: 8_000 };
+export const PRAZO_DA_TRANSACAO_MS = 8_000;
+/** Quanto o pool de administração espera uma trava de linha (`lock_timeout`) antes de desistir (55P03, 503). */
+export const ESPERA_POR_TRAVA_MS = 3_000;
+const TRANSACAO = { maxWait: ESPERA_POR_CONEXAO_MS, timeout: PRAZO_DA_TRANSACAO_MS };
 const CONEXOES_PADRAO = { publico: 10, administracao: 5 };
 
 export interface OpcoesDoBanco {
@@ -75,7 +78,7 @@ export function criarBanco(opcoes: OpcoesDoBanco): Banco {
   const registrar = opcoes.registrarConsultas ?? false;
   const pools = {
     publico: criarPool(opcoes.url, conexoes.publico, "2s"),
-    administracao: criarPool(opcoes.url, conexoes.administracao, "5s", "3s"),
+    administracao: criarPool(opcoes.url, conexoes.administracao, "5s", `${String(ESPERA_POR_TRAVA_MS)}ms`),
   };
   for (const [nome, pool] of Object.entries(pools) as [NomeDoPool, pg.Pool][]) {
     pool.on("error", (erro) => opcoes.aoErroNoPool?.({ pool: nome, tipo: erro.name }));
