@@ -57,14 +57,6 @@ export interface UsuarioBasico {
   criadoEm: Date;
 }
 
-/** A pessoa pelo id, sem travar. */
-export function buscarPorId(cliente: Cliente, id: string): Promise<UsuarioBasico | null> {
-  return cliente.usuario.findUnique({
-    where: { id },
-    select: { id: true, nome: true, email: true, papel: true, situacao: true, criadoEm: true },
-  });
-}
-
 /**
  * Trava a linha da pessoa (`FOR NO KEY UPDATE`) até o fim da transação e devolve a situação ATUAL. É a
  * primeira trava depois da de administradores na ordem do plano (administradores, usuário, token e sessão):

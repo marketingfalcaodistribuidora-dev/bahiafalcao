@@ -9,6 +9,7 @@ import { contarConsultas } from "../../apoio/contar-consultas.js";
 import {
   BASE,
   NOVA_SENHA,
+  ORIGEM,
   SENHA,
   montarAppDeAcesso,
   type AppDeAcesso,
@@ -84,5 +85,25 @@ describe("o que cada escrita devolve do banco", () => {
 
     expect(respostas.map((resposta) => resposta.statusCode)).toEqual([200, 200, 200, 204, 200, 200, 204, 204]);
     expect(consultas.textos().filter((sql) => /RETURNING.*senha_hash/s.test(sql))).toEqual([]);
+  });
+});
+
+describe("o caminho até o hash de quem usa um link", () => {
+  it("aceitar o convite com senha fraca: 1 consulta (o link e a pessoa juntos) antes de recusar, sem hash", async () => {
+    const convidada = await criarUsuarioNoBanco(api.banco.administracao, { situacao: "convidado" });
+    const { token } = await api.banco.administracao.$transaction((tx) =>
+      emitirToken(tx, { usuarioId: convidada.id, tipo: "convite", validadeMs: 60_000, agora: AGORA_DE_TESTE }),
+    );
+    consultas.zerar();
+
+    const resposta = await api.app.inject({
+      method: "POST",
+      url: `${BASE}/aceitar-convite`,
+      headers: { origin: ORIGEM },
+      payload: { token, senha: "fraca" },
+    });
+
+    expect(resposta.statusCode).toBe(400);
+    expect(consultas.total()).toBe(1);
   });
 });

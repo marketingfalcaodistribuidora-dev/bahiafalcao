@@ -36,7 +36,7 @@ import {
   hashDoToken,
   invalidarTokensDoUsuario,
 } from "./tokens.js";
-import { buscarParaLogin, buscarPorId, gravarSenha, travarUsuario } from "./usuarios.repositorio.js";
+import { buscarParaLogin, gravarSenha, travarUsuario } from "./usuarios.repositorio.js";
 
 const MINUTO_MS = 60 * 1000;
 /** Pedidos de "esqueci a senha" por hora por e-mail (RN14). */
@@ -94,9 +94,10 @@ export function criarServicoDeCredenciais(dependencias: DependenciasDeCredenciai
       throw new ErroLinkInvalido();
     }
 
-    // 2. As regras da senha (precisam do e-mail da pessoa), antes de gastar o link.
-    const pessoa = await buscarPorId(banco, achado.usuarioId);
-    if (!pessoa?.email || !pessoa.nome) throw new ErroLinkInvalido();
+    // 2. As regras da senha (precisam do e-mail da pessoa, que veio com o link), antes de gastá-lo.
+    const { nome, email } = achado;
+    if (!email || !nome) throw new ErroLinkInvalido();
+    const pessoa = { ...achado, nome, email };
     const problema = problemaDaSenha(pedido.senha, { email: pessoa.email, minimo: configuracao.senhaMinimo });
     if (problema) throw new ErroDeValidacao({ senha: problema });
 
@@ -168,7 +169,7 @@ export function criarServicoDeCredenciais(dependencias: DependenciasDeCredenciai
     }
     return {
       usuario: {
-        id: pessoa.id,
+        id: pessoa.usuarioId,
         nome: pessoa.nome,
         email: pessoa.email,
         papel: pessoa.papel,

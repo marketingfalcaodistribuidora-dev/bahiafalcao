@@ -19,6 +19,7 @@ import {
   criarToken,
   invalidarPendentes,
   marcarComoUsado,
+  type DonoDoLink,
 } from "./tokens.repositorio.js";
 
 type Cliente = PrismaClient | Prisma.TransactionClient;
@@ -88,13 +89,14 @@ export function consumirToken(
 }
 
 /**
- * A consulta barata que vem ANTES de calcular qualquer hash (CA5.9): o link vale e de quem é?
- * Não gasta o link. Link falso não custa um hash de 100 ms.
+ * A consulta barata que vem ANTES de calcular qualquer hash (CA5.9): o link vale e de quem é (com o nome, o
+ * e-mail, o papel e a data de criação da pessoa, numa consulta só)? Não gasta o link. Link falso não custa um hash
+ * de 100 ms.
  */
 export function consultarLink(
   cliente: Cliente,
   { token, tipo, agora }: { token: string; tipo: TipoDeToken; agora: Date },
-): Promise<{ usuarioId: string } | null> {
+): Promise<DonoDoLink | null> {
   return acharValido(cliente, { hash: hashDoToken(token), tipo, situacao: situacaoEsperada(tipo), agora });
 }
 

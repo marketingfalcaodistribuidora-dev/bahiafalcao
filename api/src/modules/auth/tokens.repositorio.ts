@@ -67,14 +67,32 @@ export async function marcarComoUsado(
   return linhas[0] ?? null;
 }
 
-/** O link vale e de quem é? Não gasta o link. */
+/** A pessoa dona de um link que vale, com o que a tela e as regras da senha precisam. */
+export interface DonoDoLink {
+  usuarioId: string;
+  nome: string | null;
+  email: string | null;
+  papel: "admin" | "editor";
+  criadoEm: Date;
+}
+
+/**
+ * O link vale e de quem é? Não gasta o link. Uma consulta só: o link (pelo índice único do hash) e a pessoa (pela
+ * chave primária), com as mesmas condições de `linkValido`.
+ */
 export async function acharValido(
   cliente: Cliente,
   { hash, tipo, situacao, agora }: { hash: string; tipo: TipoDeToken; situacao: Situacao; agora: Date },
-): Promise<{ usuarioId: string } | null> {
-  const linhas = await cliente.$queryRaw<{ usuarioId: string }[]>`
-    SELECT usuario_id AS "usuarioId" FROM token
-    WHERE ${linkValido(hash, tipo, situacao, agora)}`;
+): Promise<DonoDoLink | null> {
+  const linhas = await cliente.$queryRaw<DonoDoLink[]>`
+    SELECT u.id AS "usuarioId", u.nome, u.email, u.papel, u.criado_em AS "criadoEm"
+    FROM token t JOIN usuario u ON u.id = t.usuario_id
+    WHERE t.hash = ${hash}
+      AND t.tipo = ${tipo}::tipo_de_token
+      AND t.usado_em IS NULL
+      AND t.invalidado_em IS NULL
+      AND t.expira_em > ${agora}::timestamptz
+      AND u.situacao = ${situacao}::situacao`;
   return linhas[0] ?? null;
 }
 

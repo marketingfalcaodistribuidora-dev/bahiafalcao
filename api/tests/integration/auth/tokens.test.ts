@@ -156,7 +156,7 @@ describe("consumirToken: o que não vale (CA2.5, CA2.9, CA5.5)", () => {
 });
 
 describe("consultarLink (a consulta barata que vem antes do hash, CA5.9)", () => {
-  it("devolve a pessoa de um link que vale, sem gastá-lo", async () => {
+  it("devolve a pessoa de um link que vale (id, nome, e-mail, papel e criação), sem gastá-lo", async () => {
     const usuario = await criarUsuarioNoBanco(prisma());
     const { token } = await emitir(usuario.id, "redefinir_senha");
 
@@ -165,7 +165,13 @@ describe("consultarLink (a consulta barata que vem antes do hash, CA5.9)", () =>
     );
     const depois = await consumir(token, "redefinir_senha");
 
-    expect(primeira).toEqual({ usuarioId: usuario.id });
+    expect(primeira).toEqual({
+      usuarioId: usuario.id,
+      nome: usuario.nome,
+      email: usuario.email,
+      papel: usuario.papel,
+      criadoEm: usuario.criadoEm,
+    });
     expect(depois).not.toBeNull();
   });
 
