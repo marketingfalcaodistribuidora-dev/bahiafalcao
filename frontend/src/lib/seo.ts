@@ -29,7 +29,7 @@ export function buildJsonLd() {
       width: images.logoQuadrada.width,
       height: images.logoQuadrada.height,
     },
-    image: [`${site.url}${images.fachada.src}`, `${site.url}${images.bahiaFalcao.src}`],
+    image: [`${site.url}${images.fachada.src}`, `${site.url}${images.interior.src}`],
     foundingDate: site.foundingYear,
     address: {
       "@type": "PostalAddress",

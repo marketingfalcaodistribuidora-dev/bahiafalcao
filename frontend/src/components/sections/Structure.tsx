@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { SectionTag } from "@/components/ui/SectionTag";
 import { images } from "@/lib/images";
+import { site } from "@/lib/site";
 
 const photos = [
   {
@@ -9,9 +10,9 @@ const photos = [
     caption: "Fachada",
   },
   {
-    image: images.bahiaFalcao,
-    alt: "Fachada da Bahia Falcão Distribuidora de Ferramentas, do mesmo grupo",
-    caption: "Bahia Falcão · Ferramentas",
+    image: images.interior,
+    alt: "Interior da loja da Falcão Distribuidora em Feira de Santana, com prateleiras de autopeças para linha pesada",
+    caption: "Interior da loja",
   },
 ];
 
@@ -22,8 +23,7 @@ export function Structure() {
         <SectionTag number="04">Nossa estrutura</SectionTag>
         <h2 id="titulo-estrutura">Uma estrutura preparada para atender você.</h2>
         <p className="mt-5 max-w-[560px] text-lg leading-7 text-chumbo">
-          Conheça de perto a fachada da Bahia Falcão em Feira de Santana. Do mesmo grupo, a Bahia Falcão Distribuidora
-          de Ferramentas é dedicada à distribuição de ferramentas.
+          Conheça de perto a {site.shortName} em Feira de Santana: a fachada e a loja por dentro.
         </p>
 
         <div className="mt-9 grid gap-3.5 sm:mt-14 sm:gap-5 lg:grid-cols-2">
