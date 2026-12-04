@@ -101,7 +101,7 @@ Uma migration (`usuarios_e_sessoes`, skill `prisma-migration`), revisada antes d
 | `token(usuario_id, tipo, criado_em)` | contar pedidos de redefinição na última hora (CA5.2); invalidar os anteriores; "convite expirado" na lista | Index Scan por `usuario_id` e `tipo` |
 | `sessao(token_hash)` único | **autenticar toda requisição** (junta com `usuario`) | Index Scan + Nested Loop por chave primária, 1 consulta |
 | `sessao(usuario_id)` | listar e revogar sessões de uma pessoa | Index Scan |
-| `atividade(criado_em)` | limpeza de 12 meses (nesta fase) | Index Range Scan |
+| `atividade(criado_em)` | limpeza de 12 meses (nesta fase); contar os e-mails da última hora de quem convida, reenvia, desbloqueia com link ou pede troca de e-mail (`contarEnviosDe`, que filtra pessoa e ação depois do índice: ~1 ms com ~1.700 atividades por hora, medido na T016) | Index Range Scan; se a Fase 3 gravar uma atividade por produto (milhares por hora), antecipar `atividade(usuario_id, criado_em)` |
 | `tentativa_desconhecida(primeira_falha_em)` | limpeza em lotes dos vencidos | Index Range Scan |
 
 Sem mais índices: `usuario` terá dezenas de linhas; **não há índice em `sessao(expira_em)` nem `token(expira_em)`**: a limpeza vive de lotes e entra índice só se a T016 mostrar lentidão. O índice de `atividade` por pessoa entra na Fase 6, com a consulta que o usa. **O `EXPLAIN (ANALYZE, BUFFERS)` da autenticação** é salvo em `docs/perf/` na T016, com 50 mil sessões semeadas e `ANALYZE` (com poucas linhas o planejador escolhe Seq Scan).
