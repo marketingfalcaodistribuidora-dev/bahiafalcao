@@ -6,9 +6,11 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 
 - **Spec:** 002-acesso-e-usuarios (branch `feat/api-acesso`, com cópia no GitHub desde 30/11/2026; sem PR)
 - **Última etapa:** T015 Limpeza periódica concluída e conferida (02/12/2026, `63c3159` a `9fe45ab`)
-- **Próxima etapa:** T016 Performance, **com o executor desde 02/12/2026 (antes = commit deste diário)**. Ao retomar, conferir `git log 9fe45ab..HEAD`, o `tasks.md` e religar o Docker se preciso. A parte em VPS Linux depende de o responsável ter a VPS
+- **Próxima etapa:** T016 Performance, **com o executor desde 02/12/2026 (antes = commit deste diário)**. Ao retomar, conferir `git log 9fe45ab..HEAD`, o `tasks.md` e religar o Docker se preciso. A parte em VPS Linux depende de o responsável ter a VPS. Em 03/12/2026 o executor tinha parado no limite de uso da conta, sem commits, com 5 arquivos alterados (repositórios e teste de consultas); retomado com o Docker religado
 - **Esperando o responsável:** nada (D35 aprovada em 02/12/2026)
-- **Alheios (nunca commitar):** nenhum no momento (a troca do Instagram foi para a branch `fix/site-instagram`, local)
+- **Alheios (nunca commitar):** nenhum no momento (a troca do Instagram e a foto do interior da loja entraram na `main` pela PR #2 em 03/12/2026, com merge de administrador autorizado pelo responsável)
+- **Regras da `main` desalinhadas:** a proteção exige três verificações do CI da API ("Segurança…", "Qualidade… do site e da API", "API (testes com cobertura)") que o CI da `main` ainda não roda; resolve quando a API entrar na `main`. Até lá, PR do site só entra com merge de administrador, e só com o "sim" do responsável
+- **Fim de fase (R12, 04/12/2026):** PR e merge automáticos (seção 6 da skill `conduzir`): review-gate da fase aprovado, CI exigido verde e um `revisor-de-pr` novo, sem memória, aprovando; nunca `--admin`. A PR da Fase 1 traz o CI da API para a `main`, então as três verificações exigidas devem rodar nela
 - **Bloqueante antes de qualquer merge:** nenhum da T015 (concluída); faltam T016, T017 e o review-gate da fase
 - **Última verificação verde:** `9fe45ab` (lint, tipos, 1.459 testes na suíte completa rodada pelo orquestrador; cobertura 98,53% de instruções e 95,01% de ramos; módulo limpeza com 93,75% de ramos)
 

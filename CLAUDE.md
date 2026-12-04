@@ -30,7 +30,7 @@ docs/       especificacao.md (fonte das regras do catálogo), decisoes-em-aberto
 
 - **TDD é inegociável para lógica:** nenhum código de produção sem um teste que falhou antes (Vermelho → Verde → Refatorar).
 - **Testes no estilo Google:** comportamento pela API pública, dado/quando/então, sem lógica no teste, DAMP > DRY.
-- **SDD:** a spec diz o quê e por quê; o plano diz como; as tarefas põem o teste antes do código. Fases com portão só avançam com aprovação do usuário.
+- **SDD:** a spec diz o quê e por quê; o plano diz como; as tarefas põem o teste antes do código. A spec nova só começa com a aprovação do usuário; o fim de fase segue sozinho até o merge, pela PR, com o CI verde e a aprovação de um `revisor-de-pr` independente (R12; nunca merge com `--admin` sem o "sim" do usuário).
 
 ## Comandos (sempre na raiz)
 
@@ -75,7 +75,8 @@ Os comandos da API (`-w api`) estão no `api/CLAUDE.md`.
 - **API do catálogo, execução:**
   - `spec-writer`: escreve spec, plan e tasks;
   - `test-writer`: escreve só os testes que falham;
-  - `executor-de-tarefa`: faz uma tarefa inteira com TDD (usado pelo `/conduzir`).
+  - `executor-de-tarefa`: faz uma tarefa inteira com TDD (usado pelo `/conduzir`);
+  - `revisor-de-pr`: revisa a PR antes do merge automático, sem memória da conversa (usado pelo `/conduzir`, um novo a cada rodada).
 
 ## Skills (`/nome`)
 

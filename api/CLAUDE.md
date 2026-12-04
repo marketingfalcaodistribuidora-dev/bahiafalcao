@@ -24,7 +24,7 @@ Se a especificação e o prompt divergirem, **pare e pergunte**.
 
 1. **SDD:**
    - nenhuma funcionalidade começa sem `specs/NNN-*/` (spec, plan e tasks), skill `/sdd-feature`, com a **aprovação do responsável**;
-   - cada fase do prompt termina parando para aprovação.
+   - cada fase termina com o review-gate da fase e a PR para a `main`, mesclada automaticamente só com o CI verde e a aprovação de um `revisor-de-pr` independente, sem memória da conversa (R12, decisão do responsável em 04/12/2026). A spec da fase seguinte continua esperando a aprovação do responsável.
 2. **TDD:**
    - proibido código de produção sem um teste que falhou antes (skill `/tdd-cycle`). Mostre a falha;
    - exceções: configuração, migrations e tipos, cobertos por testes de integração.

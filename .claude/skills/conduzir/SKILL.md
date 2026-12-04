@@ -1,6 +1,6 @@
 ---
 name: conduzir
-description: Orquestrador do projeto. Conduz uma spec do começo ao fim sem precisar de "continue" a cada passo — lê o tasks.md, escolhe a próxima etapa, delega cada tarefa ao agente executor-de-tarefa (TDD), confere o resultado de forma independente, roda o review-gate no fim de cada bloco, corrige o que os revisores pedirem e registra tudo no diário da condução. Decide sozinho o que é técnico e PARA só nas decisões do responsável (regra de negócio, pacote, push/merge, fim de fase). Use quando o usuário pedir para continuar, conduzir, tocar, automatizar ou "seguir de onde parou" o desenvolvimento de uma spec; com "status" só mostra onde está.
+description: Orquestrador do projeto. Conduz uma spec do começo ao fim sem precisar de "continue" a cada passo — lê o tasks.md, escolhe a próxima etapa, delega cada tarefa ao agente executor-de-tarefa (TDD), confere o resultado de forma independente, roda o review-gate no fim de cada bloco, corrige o que os revisores pedirem, abre a PR no fim da fase e a mescla sozinho depois do CI verde e de um revisor-de-pr independente (sem memória) aprovar, e registra tudo no diário da condução. Decide sozinho o que é técnico e PARA só nas decisões do responsável (regra de negócio, pacote, spec nova, merge forçado). Use quando o usuário pedir para continuar, conduzir, tocar, automatizar ou "seguir de onde parou" o desenvolvimento de uma spec; com "status" só mostra onde está.
 argument-hint: "[status | uma | <NNN da spec>]"
 ---
 
@@ -43,7 +43,7 @@ Entre duas soluções que a autoridade permite, escolha nesta ordem: **mais segu
 4. **Ambiente (API):** `docker info`. Se o Docker estiver desligado, ligue (`Start-Process "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe"`) e espere até 4 min com um comando em segundo plano que termina quando `docker info` responder. Não subiu: **parada** "ambiente".
 5. **Linha de base:** se o diário não registra uma verificação verde depois do último commit, rode `npm run lint -w api`, `npm run typecheck -w api` e `npm test -w api`. Vermelho na base: conserte antes de seguir (é a primeira etapa) ou pare se não for seu.
 
-Com `status`, pare aqui e mostre o resumo (formato da seção 6).
+Com `status`, pare aqui e mostre o resumo (formato da seção 7).
 
 ## 2. Escolher a próxima etapa
 
@@ -89,8 +89,25 @@ Se uma tarefa depende de outra ainda aberta (o texto diz "depende de", "vindo da
 ## 5. Fechamento e fim de fase
 
 - **Fechamento:** as tarefas finais (documentação, `CHANGELOG`, `README`, `.env.example`) e a lista "Verificação" do `tasks.md`, cada item conferido com o comando que o prova.
-- **Review-gate da fase inteira** (escopo desde o começo da spec).
-- **Fim de fase é sempre parada:** a constituição e o `api/CLAUDE.md` mandam parar para aprovação. Mostre o resumo da fase e proponha o próximo passo (merge pela PR, próxima spec). Só depois do "sim" do responsável, e com o pedido dele, a próxima spec começa pela skill `sdd-feature` (que também para para aprovação).
+- **Review-gate da fase inteira** (escopo desde o começo da spec), aprovado pelos quatro.
+- **PR e merge automáticos** (seção 6). Aprovada e mesclada, a fase está entregue: mostre o resumo ao responsável e **pare** antes da próxima spec, que começa pela skill `sdd-feature` e precisa da aprovação dele (a spec decide o quê e o porquê; isso é dele).
+
+## 6. PR e merge automáticos (decisão do responsável, R12, 04/12/2026)
+
+O merge na `main` não espera o responsável: espera **provas**. Vale para a PR de fim de fase e para qualquer PR do site que ele pedir.
+
+1. **Pré-condições** (todas; faltou uma, não abra a PR):
+   - review-gate da fase aprovado (PR de spec da API) ou `/verificar` verde (PR do site);
+   - nada "a aprovar pelo responsável" no `tasks.md` nem no diário; nenhuma decisão 🔴 aberta que a fase dependa;
+   - a T bloqueante antes de merge (se houver) concluída; árvore limpa, sem arquivos alheios no que vai entrar.
+2. **Branch atualizada:** se a `main` andou, traga-a com `git merge origin/main` (nunca rebase de commit já publicado), rode a suíte de novo e faça push. Conflito que mude comportamento é **parada**.
+3. **Abra a PR** com `gh pr create`: título curto, corpo com o que entra, a verificação (números), as decisões aprovadas no caminho e as pendências conhecidas, terminando com a linha de atribuição da sessão.
+4. **Espere o CI** com `gh pr checks <n> --watch` (em segundo plano). Verificação exigida que falha: corrija pelo executor (teste antes), push e espere de novo. Verificação exigida que **nunca roda** (o CI da `main` não a tem): **parada**; não contorne.
+5. **Revisão independente:** com o CI verde, chame um agente **`revisor-de-pr` novo** (nunca um `fork`, nunca o mesmo de uma rodada anterior), passando **só** o número da PR e o repositório. Não conte o histórico, não mande o diário, não diga o que você espera: ele julga sem memória e sem viés.
+   - **REPROVADO:** confira cada Crítico e Alto no código (achado falso vai para o diário com a prova), corrija pelo executor com teste antes, push, espere o CI e chame **outro** `revisor-de-pr` novo. Três reprovações seguidas pelo mesmo achado: **parada**.
+   - **APROVADO:** publique o veredito inteiro como comentário (`gh pr comment <n> --body-file …`). Médios e Baixos viram itens "vindos da revisão da PR" na próxima spec ou tarefa.
+6. **Merge:** `gh pr merge <n> --merge`, **nunca** `--admin`, `--auto` com regra afrouxada ou mudança na proteção da `main`. Se a proteção recusar mesmo com tudo verde, é **parada**: mostre o motivo ao responsável.
+7. **Depois do merge:** confira que a `main` contém o commit da PR (`git fetch` e `git log origin/main`), que o CI da `main` passou e, se a PR muda o site, que a Vercel publicou e a página no ar mostra a mudança. Registre no diário: PR, veredito, commit do merge e a verificação.
 
 ## Paradas: quando você NÃO decide
 
@@ -99,8 +116,8 @@ Pare, registre no diário em "Esperando o responsável" e mostre o resumo. **Nun
 1. **Regra de negócio** indefinida, ambígua ou nova (`[PRECISA ESCLARECER]`, `docs/decisoes-em-aberto.md`, a spec não diz). Não invente: pergunte, com uma recomendação.
 2. **Pacote** novo ou atualização (o `dependency-check` exige aprovação).
 3. **Mudança de regra da spec** feita durante um portão (aprovar).
-4. **Fim de fase** ou **spec nova** a aprovar.
-5. **Ação pública ou difícil de desfazer:** push, PR, merge, deploy, publicar, apagar arquivo que não é da tarefa, reescrever histórico, migration destrutiva em tabela com dados.
+4. **Spec nova** a aprovar (o fim de fase segue sozinho pela seção 6, até o merge).
+5. **Ação difícil de desfazer fora do fluxo:** merge com `--admin` ou qualquer mudança na proteção da `main`, deploy fora da Vercel, apagar arquivo que não é da tarefa, reescrever histórico já publicado, migration destrutiva em tabela com dados. O push da branch da spec e a PR com merge da seção 6 **não** são parada.
 6. **Travou:** portão reprovado 3 rodadas pelo mesmo achado; executor devolvido 2 vezes na mesma tarefa; teste instável que não se explica numa investigação.
 7. **Ambiente** que não se conserta sozinho (Docker não sobe, `EPERM` persistente do OneDrive, banco fora).
 8. **Segredo ou dado pessoal** que precisaria entrar no repositório (é público).
@@ -113,9 +130,11 @@ Pare, registre no diário em "Esperando o responsável" e mostre o resumo. **Nun
 - Pequenos desvios do plano **sem mudança de comportamento visível** (registrados na tabela "Desvios" do `tasks.md`).
 - Refatorações internas, nomes, testes a mais.
 - Ligar o Docker, rodar de novo um comando que falhou por motivo passageiro (uma vez).
+- Push da branch da spec (backup) a cada etapa concluída e conferida; abrir a PR, publicar o veredito do `revisor-de-pr` e fazer o merge pela seção 6.
+- Seguir uma decisão 🟡 de `docs/decisoes-em-aberto.md` com o padrão proposto, registrando e avisando no resumo.
 - Achado de revisor que você comprovou ser falso (com o motivo no diário).
 
-## 6. Mostrar ao responsável (em toda parada)
+## 7. Mostrar ao responsável (em toda parada)
 
 Curto e em português, nesta ordem:
 
