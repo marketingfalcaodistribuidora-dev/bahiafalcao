@@ -29,7 +29,7 @@ Base da API do catálogo, construída pela [spec 000](../../specs/000-fundacao/s
 | `npm run typecheck -w api` | tipos da API |
 | `npm test -w api` | testes da API |
 | `npm run test:coverage -w api` | testes com cobertura |
-| `npm run test:perf -w api` | medição de performance (as medições entram na T027) |
+| `npm run test:perf -w api` | medição de performance, com banco descartável próprio (desde a spec 002, T016; método em `docs/perf/README.md`) |
 
 ### Cadeia de suprimentos (`.npmrc` e `package.json` da raiz)
 
@@ -59,7 +59,7 @@ As duas primeiras proteções foram provadas na prática: uma versão de 1 dia e
 
 | Serviço | Endereço | Para quê |
 |---|---|---|
-| PostgreSQL 17 | `127.0.0.1:5433`, banco `falcao_dev` | Desenvolvimento e medição de performance |
+| PostgreSQL 17 | `127.0.0.1:5433`, banco `falcao_dev` | Desenvolvimento (a medição de performance sobe o próprio banco, com as mesmas configurações) |
 | Mailpit | SMTP `127.0.0.1:1025`, página http://127.0.0.1:8025 | Recebe os e-mails que a API mandar (convites, senhas). Nada sai para a internet |
 
 ### Como usar
