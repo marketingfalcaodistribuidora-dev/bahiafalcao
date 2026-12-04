@@ -83,6 +83,8 @@ describe("hash de senha", () => {
             conexoes: 5,
             aquecimentoMs: AQUECIMENTO_MS,
             duracaoMs: DURACAO_MS,
+            // Um 503 (fila cheia ou espera acima de 2 s) é resultado, não falha da medição: fica contado em porStatus.
+            exigir2xx: false,
             pedido: () => ({
               metodo: "POST",
               caminho: "/api/admin/login",
