@@ -30,6 +30,7 @@ import {
   SENHA_DA_MEDICAO,
   analisar,
   lerEstatisticas,
+  lerHot,
   semearPessoas,
   zerarEstatisticas,
   type Pessoa,
@@ -82,11 +83,15 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (apiNoAr) {
+    // Atualizações HOT de `usuario` (o login grava último acesso e contagem de erros): as estatísticas de tabela chegam
+    // com até ~10 s de atraso.
+    await new Promise((pronto) => setTimeout(pronto, 12_000));
     gravar("login", {
       ambiente: ambiente(postgres.versao),
       postgres: postgres.configuracoes,
       api: { paralelismoReal: api.paralelismoReal, paralelismoUsado: api.paralelismoUsado, threads: api.threads },
       rodadas,
+      hotDoUsuario: await lerHot(cliente, "usuario"),
     });
     await api.parar();
   }
