@@ -36,7 +36,7 @@ const fetchQueNuncaResponde = vi.fn(
     }),
 ) as unknown as typeof fetch;
 
-describe("adaptador escolhido pela configuração (review C)", () => {
+describe("adaptador escolhido pelo EMAIL_PROVEDOR (plano, tabela de variáveis)", () => {
   it("provedor resend com a chave: envia pela API do Resend", async () => {
     const { fetch, chamada } = fetchQueResponde(200);
     const configuracao = {
