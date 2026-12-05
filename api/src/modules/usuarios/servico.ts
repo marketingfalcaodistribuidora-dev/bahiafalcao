@@ -89,7 +89,7 @@ export interface DependenciasDeUsuarios {
   filaDeEnvio: FilaDeTarefas;
 }
 
-/** A situação mostrada, derivada da linha (e de haver ou não convite ainda válido). */
+/** A situação mostrada, derivada da linha (e de haver ou não convite ainda válido); no SQL, `situacaoDerivada`. */
 function situacaoDaLinha(linha: LinhaDoUsuario, agora: Date, conviteVigente: boolean): SituacaoDaLista {
   if (linha.situacao === "convidado") return conviteVigente ? "convite_pendente" : "convite_expirado";
   if (linha.situacao === "ativo") {

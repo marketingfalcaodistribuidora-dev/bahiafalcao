@@ -164,16 +164,36 @@ export async function marcarComoExcluido(tx: Transacao, { id, agora }: { id: str
   });
 }
 
+/** A pessoa `u` tem convite ainda válido? Sem isso, quem foi convidado e não aceitou aparece como "convite expirado". */
+function conviteVigenteDe(agora: Date) {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM token t WHERE t.usuario_id = u.id AND t.tipo = 'convite'
+      AND t.usado_em IS NULL AND t.invalidado_em IS NULL AND t.expira_em > ${agora}::timestamptz
+  )`;
+}
+
+/**
+ * A situação mostrada da pessoa `u`, DERIVADA da linha e dos convites (a mesma regra de `situacaoDaLinha`, no
+ * serviço, para a linha já lida): convite pendente ou expirado, ativo, bloqueado ou desativado.
+ */
+function situacaoDerivada(agora: Date) {
+  return Prisma.sql`CASE
+    WHEN u.situacao = 'convidado' AND ${conviteVigenteDe(agora)} THEN 'convite_pendente'
+    WHEN u.situacao = 'convidado' THEN 'convite_expirado'
+    WHEN u.situacao = 'ativo' AND u.bloqueado_ate IS NOT NULL AND u.bloqueado_ate > ${agora}::timestamptz
+      THEN 'bloqueado'
+    WHEN u.situacao = 'ativo' THEN 'ativo'
+    ELSE 'desativado'
+  END`;
+}
+
 /** Tem convite ainda válido? Sem isso, quem foi convidado e não aceitou aparece como "convite expirado". */
 export async function temConviteVigente(
   cliente: Cliente,
   { id, agora }: { id: string; agora: Date },
 ): Promise<boolean> {
   const [linha] = await cliente.$queryRaw<{ vigente: boolean }[]>(Prisma.sql`
-    SELECT EXISTS (
-      SELECT 1 FROM token WHERE usuario_id = ${id}::uuid AND tipo = 'convite'
-        AND usado_em IS NULL AND invalidado_em IS NULL AND expira_em > ${agora}::timestamptz
-    ) AS vigente`);
+    SELECT ${conviteVigenteDe(agora)} AS vigente FROM usuario u WHERE u.id = ${id}::uuid`);
   return linha?.vigente ?? false;
 }
 
@@ -193,17 +213,7 @@ export async function listarPagina(
   const linhas = await cliente.$queryRaw<(UsuarioDaLista & { total: number })[]>(Prisma.sql`
     WITH base AS (
       SELECT u.id, u.nome, u.email, u.papel, u.ultimo_acesso AS "ultimoAcesso", u.criado_em AS "criadoEm",
-        CASE
-          WHEN u.situacao = 'convidado' AND EXISTS (
-            SELECT 1 FROM token t WHERE t.usuario_id = u.id AND t.tipo = 'convite'
-              AND t.usado_em IS NULL AND t.invalidado_em IS NULL AND t.expira_em > ${agora}::timestamptz
-          ) THEN 'convite_pendente'
-          WHEN u.situacao = 'convidado' THEN 'convite_expirado'
-          WHEN u.situacao = 'ativo' AND u.bloqueado_ate IS NOT NULL AND u.bloqueado_ate > ${agora}::timestamptz
-            THEN 'bloqueado'
-          WHEN u.situacao = 'ativo' THEN 'ativo'
-          ELSE 'desativado'
-        END AS situacao
+        ${situacaoDerivada(agora)} AS situacao
       FROM usuario u
       WHERE u.situacao <> 'excluido'
     )
@@ -228,17 +238,7 @@ export async function listarPagina(
   // Página além do fim: nenhuma linha traz o total, então se conta à parte.
   const [contagem] = await cliente.$queryRaw<{ total: number }[]>(Prisma.sql`
     SELECT count(*)::int AS total FROM (
-      SELECT CASE
-          WHEN u.situacao = 'convidado' AND EXISTS (
-            SELECT 1 FROM token t WHERE t.usuario_id = u.id AND t.tipo = 'convite'
-              AND t.usado_em IS NULL AND t.invalidado_em IS NULL AND t.expira_em > ${agora}::timestamptz
-          ) THEN 'convite_pendente'
-          WHEN u.situacao = 'convidado' THEN 'convite_expirado'
-          WHEN u.situacao = 'ativo' AND u.bloqueado_ate IS NOT NULL AND u.bloqueado_ate > ${agora}::timestamptz
-            THEN 'bloqueado'
-          WHEN u.situacao = 'ativo' THEN 'ativo'
-          ELSE 'desativado'
-        END AS situacao
+      SELECT ${situacaoDerivada(agora)} AS situacao
       FROM usuario u WHERE u.situacao <> 'excluido'
     ) x WHERE ${situacao ?? null}::text IS NULL OR situacao = ${situacao ?? null}::text`);
   return { itens: [], total: contagem?.total ?? 0 };
