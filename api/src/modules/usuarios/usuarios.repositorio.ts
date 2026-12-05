@@ -8,13 +8,13 @@ type Cliente = PrismaClient | Prisma.TransactionClient;
 type Transacao = Prisma.TransactionClient;
 
 export type SituacaoDaLista = "convite_pendente" | "convite_expirado" | "ativo" | "bloqueado" | "desativado";
-export const SITUACOES_DA_LISTA: readonly SituacaoDaLista[] = [
+export const SITUACOES_DA_LISTA = [
   "convite_pendente",
   "convite_expirado",
   "ativo",
   "bloqueado",
   "desativado",
-];
+] as const satisfies readonly SituacaoDaLista[];
 
 export interface UsuarioDaLista {
   id: string;

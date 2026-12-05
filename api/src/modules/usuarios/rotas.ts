@@ -17,7 +17,7 @@ const esquemaDoUsuario = z.object({
   nome: z.string(),
   email: z.string(),
   papel: z.enum(["admin", "editor"]),
-  situacao: z.enum(SITUACOES_DA_LISTA as [string, ...string[]]),
+  situacao: z.enum(SITUACOES_DA_LISTA),
   ultimoAcesso: z.string().nullable(),
   criadoEm: z.string(),
 });
@@ -54,7 +54,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
       schema: {
         querystring: z.strictObject({
           pagina: z.coerce.number().int().min(1).max(1000).default(1),
-          situacao: z.enum(SITUACOES_DA_LISTA as [string, ...string[]]).optional(),
+          situacao: z.enum(SITUACOES_DA_LISTA).optional(),
         }),
         response: { 200: z.object({ itens: z.array(esquemaDoUsuario), total: z.number(), pagina: z.number() }) },
       },
@@ -62,7 +62,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
     async (pedido) => {
       const { itens, total, pagina } = await usuarios.listar({
         pagina: pedido.query.pagina,
-        ...(pedido.query.situacao && { situacao: pedido.query.situacao as UsuarioDaLista["situacao"] }),
+        ...(pedido.query.situacao && { situacao: pedido.query.situacao }),
       });
       return { itens: itens.map(saida), total, pagina };
     },
