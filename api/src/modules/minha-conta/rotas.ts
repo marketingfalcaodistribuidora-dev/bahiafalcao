@@ -206,9 +206,16 @@ export function registrarRotasDeMinhaConta(
       schema: { body: z.strictObject({ token: z.string().min(1).max(64) }), response: { 204: z.null() } },
     },
     async (pedido, resposta) => {
-      await minhaConta.confirmarTrocaDeEmail({ token: pedido.body.token, ip: pedido.ip, requisicaoId: pedido.id });
-      // Todas as sessões da pessoa caíram: o cookie deste navegador, se houver, também não serve mais.
-      void resposta.clearCookie(NOME_DO_COOKIE, opcoesParaApagarOCookie());
+      const { "__Host-sessao": cookie } = pedido.cookies;
+      const { encerrouEsteNavegador } = await minhaConta.confirmarTrocaDeEmail({
+        token: pedido.body.token,
+        ...(cookie && { cookie }),
+        ip: pedido.ip,
+        requisicaoId: pedido.id,
+      });
+      // Todas as sessões da pessoa caíram: se o cookie deste navegador era de uma delas, não serve mais. O de outra
+      // pessoa fica.
+      if (encerrouEsteNavegador) void resposta.clearCookie(NOME_DO_COOKIE, opcoesParaApagarOCookie());
       return resposta.code(204).send(null);
     },
   );

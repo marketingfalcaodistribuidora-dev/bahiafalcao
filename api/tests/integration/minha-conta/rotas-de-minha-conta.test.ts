@@ -373,7 +373,7 @@ describe("POST /confirmar-troca-email (CA1.13d, CA4.7)", () => {
     const quem = await entrarComo("editor");
     const token = await pedirTroca(quem, "confirmado.pela.rota@exemplo.com");
 
-    const resposta = await confirmar(token);
+    const resposta = await confirmar(token, { origin: ORIGEM, cookie: `__Host-sessao=${quem.cookie}` });
     const naSessao = await chamar(quem, "GET", "/minha-conta");
     const comONovo = await app.inject({
       method: "POST",
@@ -393,6 +393,28 @@ describe("POST /confirmar-troca-email (CA1.13d, CA4.7)", () => {
     expect(naSessao.statusCode).toBe(401);
     expect(comONovo.statusCode).toBe(200);
     expect(comOAntigo.statusCode).toBe(401);
+  });
+
+  it("confirmar num navegador com a sessão de OUTRA pessoa não apaga o cookie dela (CA1.13d)", async () => {
+    const quem = await entrarComo("editor");
+    const outra = await entrarComo("admin");
+    const token = await pedirTroca(quem, "confirmado.noutro.navegador@exemplo.com");
+
+    const resposta = await confirmar(token, { origin: ORIGEM, cookie: `__Host-sessao=${outra.cookie}` });
+
+    expect(resposta.statusCode).toBe(204);
+    expect(resposta.headers["set-cookie"]).toBeUndefined();
+    expect((await chamar(outra, "GET", "/minha-conta")).statusCode).toBe(200);
+  });
+
+  it("confirmar sem cookie de sessão não mexe em cookie nenhum (CA1.13d)", async () => {
+    const quem = await entrarComo("editor");
+    const token = await pedirTroca(quem, "confirmado.sem.cookie@exemplo.com");
+
+    const resposta = await confirmar(token);
+
+    expect(resposta.statusCode).toBe(204);
+    expect(resposta.headers["set-cookie"]).toBeUndefined();
   });
 
   it("link usado, inexistente ou fora do formato: 400 link_invalido, sempre igual", async () => {
@@ -439,7 +461,8 @@ describe("POST /confirmar-troca-email (CA1.13d, CA4.7)", () => {
     const resposta = await confirmar(token);
 
     expect(resposta.statusCode).toBe(409);
-    expect(resposta.json()).toMatchObject({ erro: "conflito" });
+    // O corpo desta rota só tem `token`: o erro não aponta um campo que a tela não tem.
+    expect(resposta.json()).toEqual({ erro: "conflito", mensagem: "Este e-mail já está em uso." });
     expect((await chamar(quem, "GET", "/minha-conta")).statusCode).toBe(200);
   });
 });

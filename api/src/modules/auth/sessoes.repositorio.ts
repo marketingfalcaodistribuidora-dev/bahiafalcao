@@ -118,7 +118,6 @@ export async function buscarValidaComPessoa(
   };
 }
 
-/** Apaga a sessão que tem este hash (logout, login com cookie antigo). Devolve quantas saíram (0 ou 1). */
 /** A sessão ainda existe? Conferida sob a trava da pessoa, depois de um hash demorado. */
 export async function sessaoExiste(
   tx: Transacao,
@@ -127,6 +126,15 @@ export async function sessaoExiste(
   return (await tx.sessao.count({ where: { id: sessaoId, usuarioId } })) > 0;
 }
 
+/** A sessão deste hash (de um cookie) é da pessoa? Pelo índice único de `token_hash`. */
+export async function sessaoDaPessoaPorHash(
+  tx: Transacao,
+  { usuarioId, tokenHash }: { usuarioId: string; tokenHash: string },
+): Promise<boolean> {
+  return (await tx.sessao.count({ where: { tokenHash, usuarioId } })) > 0;
+}
+
+/** Apaga a sessão que tem este hash (logout, login com cookie antigo). Devolve quantas saíram (0 ou 1). */
 export async function apagarPorHash(cliente: Cliente, tokenHash: string): Promise<number> {
   const { count } = await cliente.sessao.deleteMany({ where: { tokenHash } });
   return count;

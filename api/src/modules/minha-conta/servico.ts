@@ -35,12 +35,13 @@ import {
   revogarTodasAsSessoes,
   type SessaoListada,
 } from "../auth/sessoes.js";
-import { sessaoExiste } from "../auth/sessoes.repositorio.js";
+import { sessaoDaPessoaPorHash, sessaoExiste } from "../auth/sessoes.repositorio.js";
 import {
   FORMATO_DO_TOKEN,
   consultarLink,
   consumirToken,
   emitirToken,
+  hashDoToken,
   invalidarTokensDoUsuario,
 } from "../auth/tokens.js";
 import { gravarSenha, travarUsuario, zerarContagemDeErros } from "../auth/usuarios.repositorio.js";
@@ -95,12 +96,16 @@ export interface ServicoDeMinhaConta {
   listarSessoes(quem: Quem): Promise<SessaoListada[]>;
   desconectarSessao(pedido: Quem & { id: string }): Promise<void>;
   sairDeTodosOsOutros(quem: Quem): Promise<void>;
-  /** Pública: o link vem do e-mail novo, sem sessão. */
+  /**
+   * Pública: o link vem do e-mail novo, sem sessão. `cookie` é o da sessão deste navegador, se houver: a resposta
+   * diz se ele era da pessoa (e caiu junto com as outras), para a rota só apagar o cookie nesse caso.
+   */
   confirmarTrocaDeEmail(pedido: {
     token: string;
+    cookie?: string;
     ip: string | undefined;
     requisicaoId: string | undefined;
-  }): Promise<void>;
+  }): Promise<{ encerrouEsteNavegador: boolean }>;
 }
 
 export interface DependenciasDeMinhaConta {
@@ -330,7 +335,7 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
       await revogarOutrasSessoes(banco, { usuarioId: quem.usuarioId, exceto: quem.sessaoId });
     },
 
-    async confirmarTrocaDeEmail({ token, ip, requisicaoId }) {
+    async confirmarTrocaDeEmail({ token, cookie, ip, requisicaoId }) {
       const agora = agoraDate();
       if (!FORMATO_DO_TOKEN.test(token)) throw new ErroLinkInvalido();
       const achado = await consultarLink(banco, { token, tipo: "trocar_email", agora });
@@ -338,7 +343,10 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
         seguranca.registrar("link_invalido", { ip, requisicaoId });
         throw new ErroLinkInvalido();
       }
-      let resultado: { nome: string; emailAntigo: string; emailNovo: string } | null;
+      let resultado: {
+        aviso: { nome: string; emailAntigo: string; emailNovo: string };
+        encerrouEsteNavegador: boolean;
+      } | null;
       try {
         resultado = await banco.$transaction(async (tx) => {
           const travada = await travarUsuario(tx, achado.usuarioId);
@@ -351,15 +359,23 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
           await gravarEmail(tx, { id: achado.usuarioId, email: usado.emailNovo });
           // Os outros links morrem (invalidados, para a contagem por hora seguir certa) e todas as sessões caem.
           await invalidarTokensDoUsuario(tx, { usuarioId: achado.usuarioId, agora });
+          // O cookie deste navegador só é apagado se a sessão era da pessoa (cai junto com as outras): se for de
+          // outra pessoa, ela continua conectada.
+          const encerrouEsteNavegador =
+            cookie !== undefined &&
+            FORMATO_DO_TOKEN.test(cookie) &&
+            (await sessaoDaPessoaPorHash(tx, { usuarioId: achado.usuarioId, tokenHash: hashDoToken(cookie) }));
           await revogarTodasAsSessoes(tx, achado.usuarioId);
           await registrarAtividade(tx, { usuarioId: achado.usuarioId, acao: "troca_email_confirmada", ip, agora });
-          return { nome: antes.nome, emailAntigo: antes.email, emailNovo: usado.emailNovo };
+          return {
+            aviso: { nome: antes.nome, emailAntigo: antes.email, emailNovo: usado.emailNovo },
+            encerrouEsteNavegador,
+          };
         });
       } catch (erro) {
         const traduzido = traduzirErroDoBanco(erro);
-        throw traduzido instanceof ErroDeConflito
-          ? new ErroDeConflito({ emailNovo: "Este e-mail já está em uso." })
-          : traduzido;
+        // O corpo desta rota só tem o link: o conflito não aponta campo, só diz o motivo.
+        throw traduzido instanceof ErroDeConflito ? new ErroDeConflito({}, "Este e-mail já está em uso.") : traduzido;
       }
       if (!resultado) {
         seguranca.registrar("link_invalido", { ip, requisicaoId, usuarioId: achado.usuarioId });
@@ -367,10 +383,11 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
       }
       avisos.trocaDeEmailConfirmada({
         usuarioId: achado.usuarioId,
-        ...resultado,
+        ...resultado.aviso,
         ...(ip && { ip }),
         ...(requisicaoId && { requisicaoId }),
       });
+      return { encerrouEsteNavegador: resultado.encerrouEsteNavegador };
     },
   };
 }

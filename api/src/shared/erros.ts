@@ -104,8 +104,8 @@ export class ErroDeConflito extends ErroDeDominio {
   readonly codigo = "conflito";
   readonly status = 409;
 
-  constructor(campos: Record<string, string> = {}) {
-    super("Já existe um registro com estes dados.", campos);
+  constructor(campos: Record<string, string> = {}, mensagem = "Já existe um registro com estes dados.") {
+    super(mensagem, campos);
   }
 }
 
