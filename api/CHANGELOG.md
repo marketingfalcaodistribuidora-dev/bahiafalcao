@@ -53,6 +53,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - Desconectar um aparelho e sair de todos os outros sem transação em volta do `DELETE`.
 - Medidor de performance em dois processos, com banco descartável pelo Testcontainers (`npm run test:perf -w api`); resultados e planos em `docs/perf/`. O teste do prazo da transação não espera mais 5,6 s.
 
+### Mudado (T017)
+
+- `POST /api/admin/confirmar-troca-email` só apaga o cookie do navegador se ele era de uma sessão da pessoa que confirmou (antes apagava sempre, mesmo o de outra pessoa).
+- O 409 da confirmação da troca de e-mail não aponta mais o campo `emailNovo`, que não existe no corpo dela; a mensagem diz "Este e-mail já está em uso.".
+- O pedido de troca de e-mail confere o teto de e-mails por hora antes do hash da senha atual: no teto, 429 sem gastar hash nem tentativa.
+- Criar um link não traz mais o hash nem o e-mail novo no `RETURNING`.
+- Refatorações sem mudar resposta: o que as rotas repetiam vai para `modules/auth/rotas-comuns.ts`, as unidades de tempo para `shared/tempo.ts`, a situação derivada é um fragmento de SQL só, as rotas de usuários sem `as`, Minha conta sem dependências que não usava, a instalação sem importar o repositório de Minha conta e as checagens do último Administrador numa função, marcada como defesa em profundidade.
+- Documentação: `README.md` com as rotas e os comandos da fase, `.env.example` com o alcance atual dos limites, a tabela de comandos do `CLAUDE.md` e a decisão D36 ("Este já é o seu e-mail") em `docs/decisoes-em-aberto.md`.
+
 ### Corrigido (review-gate do bloco C)
 
 - Redefinir ou trocar a senha cancela a troca de e-mail pendente: quem pediu a troca com a senha roubada não a confirma depois que a dona troca a senha (RN15).
