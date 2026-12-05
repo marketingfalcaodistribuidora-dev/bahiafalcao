@@ -13,8 +13,13 @@ import { registrarAtividade } from "../atividades/atividades.js";
 import { emitirToken } from "../auth/tokens.js";
 import type { EmailSender } from "../email/email.js";
 import { emailDeConvite, emailDeRedefinicao, mascararEmail, type ligacoesDaAdmin } from "../email/modelos.js";
-import { emailEmUso, gravarNome } from "../minha-conta/minha-conta.repositorio.js";
-import { travarAdministradores, inserirConvidado, travarParaAcao } from "../usuarios/usuarios.repositorio.js";
+import {
+  atualizarNomeEPapel,
+  emailEmUso,
+  inserirConvidado,
+  travarAdministradores,
+  travarParaAcao,
+} from "../usuarios/usuarios.repositorio.js";
 import { buscarPorEmail, contarAdministradoresAtivos, convitesPendentesDeAdmin } from "./instalacao.repositorio.js";
 import { emailAsciiValido, nomeValido } from "../usuarios/validacao.js";
 
@@ -81,7 +86,7 @@ export function criarServicoDeInstalacao({
             situacao = "reenviado";
             await travarParaAcao(tx, id);
             // Antes de existir um Administrador, rodar de novo é o único jeito de corrigir o nome.
-            await gravarNome(tx, { id, nome: nomeLimpo });
+            await atualizarNomeEPapel(tx, { id, nome: nomeLimpo });
           } else {
             if (await emailEmUso(tx, endereco)) {
               throw new ErroDeInstalacao("Este e-mail já pertence a outra conta.");

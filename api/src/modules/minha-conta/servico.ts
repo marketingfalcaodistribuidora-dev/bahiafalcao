@@ -47,11 +47,9 @@ import {
 } from "../auth/tokens.js";
 import { gravarSenha, travarUsuario, zerarContagemDeErros } from "../auth/usuarios.repositorio.js";
 import type { LogDeSeguranca } from "../seguranca/seguranca.js";
-import { contarEnviosDe, travarEnviosDe } from "../usuarios/usuarios.repositorio.js";
+import { atualizarNomeEPapel, contarEnviosDe, emailEmUso, travarEnviosDe } from "../usuarios/usuarios.repositorio.js";
 import {
-  emailEmUso,
   gravarEmail,
-  gravarNome,
   lerMinhaConta,
   lerMinhaLinha,
   lerNomeEEmail,
@@ -212,7 +210,7 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
       if (emailNovo === undefined) {
         if (nome !== undefined) {
           await banco.$transaction(async (tx) => {
-            await gravarNome(tx, { id: linha.id, nome });
+            await atualizarNomeEPapel(tx, { id: linha.id, nome });
             await registrarAtividade(tx, { usuarioId: linha.id, acao: "nome_alterado", ip: quem.ip, agora });
           });
         }
@@ -249,7 +247,7 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
             throw new ErroDeConflito({ emailNovo: "Este e-mail já está em uso." });
           }
           if (nome !== undefined) {
-            await gravarNome(tx, { id: linha.id, nome });
+            await atualizarNomeEPapel(tx, { id: linha.id, nome });
             await registrarAtividade(tx, { usuarioId: linha.id, acao: "nome_alterado", ip: quem.ip, agora });
           }
           const emitido = await emitirToken(tx, {

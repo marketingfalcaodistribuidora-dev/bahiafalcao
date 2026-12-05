@@ -111,6 +111,11 @@ export function inserirConvidado(
   });
 }
 
+/** Alguém (inclusive convidado ou desativado) já tem este e-mail? */
+export async function emailEmUso(tx: Transacao, email: string): Promise<boolean> {
+  return (await tx.usuario.count({ where: { email } })) > 0;
+}
+
 export async function atualizarNomeEPapel(
   tx: Transacao,
   { id, nome, papel }: { id: string; nome?: string; papel?: "admin" | "editor" },

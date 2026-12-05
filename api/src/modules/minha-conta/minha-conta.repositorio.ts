@@ -52,15 +52,6 @@ export async function lerMinhaConta(
   return { ...linha, nome: linha.nome, email: linha.email };
 }
 
-/** Alguém (inclusive convidado ou desativado) já tem este e-mail? */
-export async function emailEmUso(tx: Transacao, email: string): Promise<boolean> {
-  return (await tx.usuario.count({ where: { email } })) > 0;
-}
-
-export async function gravarNome(tx: Transacao, { id, nome }: { id: string; nome: string }): Promise<void> {
-  await tx.usuario.update({ where: { id }, data: { nome }, select: { id: true } });
-}
-
 export async function gravarEmail(tx: Transacao, { id, email }: { id: string; email: string }): Promise<void> {
   await tx.usuario.update({ where: { id }, data: { email }, select: { id: true } });
 }
