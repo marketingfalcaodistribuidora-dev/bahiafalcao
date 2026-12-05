@@ -86,6 +86,25 @@ describe("o que cada escrita devolve do banco", () => {
     expect(respostas.map((resposta) => resposta.statusCode)).toEqual([200, 200, 200, 204, 200, 200, 204, 204]);
     expect(consultas.textos().filter((sql) => /RETURNING.*senha_hash/s.test(sql))).toEqual([]);
   });
+
+  it("criar um link de troca de e-mail não traz de volta o hash do link nem o e-mail novo", async () => {
+    const pessoa = await criarUsuarioNoBanco(api.banco.administracao);
+    consultas.zerar();
+
+    await api.banco.administracao.$transaction((tx) =>
+      emitirToken(tx, {
+        usuarioId: pessoa.id,
+        tipo: "trocar_email",
+        emailNovo: "outro@exemplo.com",
+        validadeMs: 60_000,
+        agora: AGORA_DE_TESTE,
+      }),
+    );
+
+    const insercoes = consultas.textos().filter((sql) => sql.includes('INSERT INTO "public"."token"'));
+    expect(insercoes).toHaveLength(1);
+    expect(insercoes.filter((sql) => /RETURNING.*("hash"|"email_novo")/s.test(sql))).toEqual([]);
+  });
 });
 
 describe("o caminho até o hash de quem usa um link", () => {

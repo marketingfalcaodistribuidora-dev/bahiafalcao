@@ -52,6 +52,8 @@ export async function criarToken(
       expiraEm: dados.expiraEm,
       ...(dados.emailNovo !== undefined && { emailNovo: dados.emailNovo }),
     },
+    // Sem o `select`, o Prisma devolveria a linha inteira no RETURNING, com o hash do link e o e-mail novo.
+    select: { id: true },
   });
 }
 
