@@ -45,6 +45,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - Limpeza em lotes de 5.000 (`modules/limpeza`), com pausa e prazo de 60 s: contadores de e-mail desconhecido, sessões e links vencidos e `atividade` de mais de 12 meses; acima de 200 mil linhas em `tentativa_desconhecida`, alerta `tentativas_desconhecidas_acima_do_limite` e apaga já as vencidas.
 - A limpeza roda de hora em hora (uma por vez) e para no desligamento, esperando o lote em andamento antes de fechar o banco; o login confere o teto a cada 1.000 tentativas novas, sem esperar. Cada tabela é independente: a falha grava o evento de alerta `limpeza_falhou` no log de segurança e espera a hora seguinte (D35).
 
+### Mudado (T016)
+
+- Escritas em `usuario` pedem só o `id` de volta: o hash da senha não volta mais no `RETURNING`.
+- `GET /api/admin/minha-conta` faz a autenticação e 1 consulta (eram 2) e não lê o hash da senha.
+- Aceitar convite e redefinir a senha leem o link e a pessoa numa consulta antes do hash.
+- Desconectar um aparelho e sair de todos os outros sem transação em volta do `DELETE`.
+- Medidor de performance em dois processos, com banco descartável pelo Testcontainers (`npm run test:perf -w api`); resultados e planos em `docs/perf/`. O teste do prazo da transação não espera mais 5,6 s.
+
 ### Corrigido (review-gate do bloco C)
 
 - Redefinir ou trocar a senha cancela a troca de e-mail pendente: quem pediu a troca com a senha roubada não a confirma depois que a dona troca a senha (RN15).

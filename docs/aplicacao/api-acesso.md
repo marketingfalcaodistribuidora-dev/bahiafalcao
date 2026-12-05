@@ -50,7 +50,7 @@ Migration `20261124200000_usuarios_e_sessoes` (com rollback documentado): `usuar
 - 256 bits aleatórios em base64url; o banco guarda só o SHA-256. Como o token é achado pelo hash de um segredo de 256 bits, não há comparação parcial: não há ataque de tempo.
 - **Uso único e atômico:** um `UPDATE` decide quem usa primeiro, só antes de `expira_em` e só se a pessoa está no estado certo (convidada para o convite; ativa para redefinir e trocar e-mail). Link de quem foi desativado ou excluído depois da emissão não vale. A resposta é a mesma para link inexistente, vencido, usado ou de pessoa em outro estado.
 - **Reenviar invalida os anteriores marcando `invalidado_em`**, sem apagar, porque a contagem de pedidos por hora (3 por hora no "esqueci a senha") lê `criado_em`.
-- `consultarLink` confere se o link vale **antes** de qualquer hash, sem gastá-lo: link falso não custa um hash de 100 ms.
+- `consultarLink` confere se o link vale **antes** de qualquer hash, sem gastá-lo: link falso não custa um hash de 100 ms. Desde a T016 ele devolve também a dona do link (nome, e-mail, papel e criação), numa consulta só com `usuario`.
 - As funções que gravam (`emitirToken`, `consumirToken`, invalidar e apagar) só aceitam uma transação. Quem chama trava a linha da pessoa antes (ordem de travas do plano); `emitirToken` não confere a situação da pessoa.
 
 ## E-mail e fila de tarefas (T005)
@@ -286,7 +286,7 @@ O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 - **Varreduras** (`varreduras.test.ts`, CA7.6, CA7.8, CA7.9): um roteiro passa pelas 20 rotas com sucesso e com erro (senha errada, link usado, e-mail repetido, corpo grande, JSON quebrado, e-mail fora do ar com uma mensagem que repete o endereço e o link). Nenhuma resposta traz hash (de senha, de link ou de sessão), token de sessão, link de senha ou de e-mail, nem campo interno; o link de convite só aparece nas duas respostas que o mostram ao Administrador; todo usuário tem exatamente os sete campos; toda resposta sai com `no-store`. O log inteiro (aplicação e segurança) não traz senha, link, token, cookie, token CSRF nem e-mail.
 - **Entrada e limites** (`entrada-e-limites.test.ts`, CA2.8, CA5.3, CA5.4): o limite por IP dá 429 **antes do hash** nas sete rotas que calculam hash ou consomem link; nas 17 rotas com corpo, campo desconhecido, `__proto__` e `constructor` dão 400 sem repetir o valor, corpo acima de 10 KB dá 413, e nome, e-mail e senha acima de 120, 254 e 128 caracteres dão 400 no campo, nada disso com hash.
 - **Atividade** (`atividade.test.ts`, CA7.7): cada ação grava a linha certa, com quem, quando, o quê, sobre quem e o IP, sem nome, e-mail, senha, token nem link; e-mail desconhecido no login não grava nada.
-- **Pedidos do review-gate C:** número de consultas fixado (`consultas.test.ts`: `GET /usuarios` e `GET /minha-conta/sessoes` fazem a autenticação e 1; `GET /minha-conta`, a autenticação e 2); pelo HTTP (`pelo-http.test.ts`), o Editor promovido entra em Usuários com a mesma sessão (CA1.9), o aceite e a redefinição não reaproveitam o cookie do navegador (CA7.5) e o bloqueio por Minha conta manda o aviso (CA5.10); o CA4.3 ganhou a ordem forçada em que o aceite vence (uma transação do teste segura a linha da pessoa, o aceite e depois o reenvio esperam na trava, conferidos no `pg_stat_activity`, sem `sleep`); o esqueleto dos comandos (`executarComando`) tem teste unitário dos códigos de saída.
+- **Pedidos do review-gate C:** número de consultas fixado (`consultas.test.ts`: `GET /usuarios` e `GET /minha-conta/sessoes` fazem a autenticação e 1; `GET /minha-conta`, a autenticação e 2, que a T016 baixou para 1); pelo HTTP (`pelo-http.test.ts`), o Editor promovido entra em Usuários com a mesma sessão (CA1.9), o aceite e a redefinição não reaproveitam o cookie do navegador (CA7.5) e o bloqueio por Minha conta manda o aviso (CA5.10); o CA4.3 ganhou a ordem forçada em que o aceite vence (uma transação do teste segura a linha da pessoa, o aceite e depois o reenvio esperam na trava, conferidos no `pg_stat_activity`, sem `sleep`); o esqueleto dos comandos (`executarComando`) tem teste unitário dos códigos de saída.
 
 **Mudanças de código.**
 
@@ -315,3 +315,23 @@ O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 - **Desligamento:** no `onClose` único, a limpeza para ao mesmo tempo que as filas esvaziam: o lote em andamento termina, nenhum outro começa e só então o banco fecha.
 
 **Por quê.** O lote usa `FOR UPDATE SKIP LOCKED`: a linha que outra transação está usando fica para a próxima, então a limpeza não espera trava e não apaga um contador que acabou de ser renovado (a forma direta do plano apagava; visto por mutação). Medido em 02/12/2026 na máquina de desenvolvimento, com 100 mil linhas vencidas por tabela, os lotes medidos (os de tentativas e parte dos de sessões) ficaram entre 12 e 19 ms; o teste exige menos de 1 s em cada um.
+
+## Performance (T016)
+
+**O quê.** As metas da spec (§5) medidas com carga real e o medidor que a Fase 0 tinha adiado (`api/tests/perf/`, `npm run test:perf -w api`), mais cinco ajustes de código pedidos no review-gate C. Os números, as ressalvas e o que ficou para a VPS estão em [`docs/perf/2026-12-04-acesso.md`](../perf/2026-12-04-acesso.md); os planos das consultas, em [`docs/perf/2026-12-04-acesso-explain.md`](../perf/2026-12-04-acesso-explain.md).
+
+**Como se mede.** A API compilada roda num processo filho com 1, 2 ou todas as CPUs fixadas (afinidade do Windows); a carga sai de outro processo, com sockets reais, e o atraso do laço, o tempo de cada hash e o uso de CPU são medidos de dentro da API. Cada medição sobe o próprio PostgreSQL pelo Testcontainers (imagem e configurações do `docker-compose.yml`, gravação em disco ligada) e conta as consultas com `pg_stat_statements`; os planos vêm do `auto_explain`, com o SQL exato que a API manda. Nada toca no banco de desenvolvimento. Método completo em [`docs/perf/README.md`](../perf/README.md).
+
+**O que saiu (Windows, máquina livre, 3 rodadas).** A autenticação faz 1 consulta (~0,03 ms no banco) e soma 6 a 12 ms ao p95; a lista de usuários fica em 15 a 30 ms de p95; 5 logins simultâneos ficam em 555 a 753 ms de p95, com o laço abaixo de 33 ms; numa rajada de 50 logins, os que não cabem recebem 503 em 13 a 37 ms (p95), sem nenhum comando no banco nem linha nova de e-mail desconhecido; a rota pública segue abaixo de 40 ms de p95 com 50 logins por segundo. Cada lote da limpeza, com 100 mil linhas vencidas por tabela, fica abaixo de 35 ms.
+
+**O que não cabe na meta.** Com outro programa disputando a CPU, uma rodada de login passou de 800 ms e o 503 da rajada de 100 ms. Em fluxo contínuo, quem consegue lugar na fila de 8 e espera mais de 2 s recebe o 503 com ~2 s (é o prazo da fila do plano, e não o 503 da porta). A meta vale na VPS, que ainda não existe: lá ficam pendentes o 503 em rajada e em fluxo, `availableParallelism` contra `cpus` no container e a concorrência de hash com 2 vCPUs (aqui, com 2 CPUs, 2 hashes por vez dão 60 a 95% mais logins por segundo, mas a fórmula do plano dá 1).
+
+**Mudanças de código (sem mudar resposta).**
+
+- Todo `update` em `usuario` pede só o `id` de volta (`select`): antes o Prisma devolvia a linha inteira, inclusive o hash da senha.
+- `GET /minha-conta` lê a pessoa e a troca de e-mail pendente numa consulta (autenticação + 1, eram 2) e não lê mais o hash da senha.
+- Aceitar convite e redefinir a senha leem o link e a pessoa numa consulta antes do hash (eram 2; `buscarPorId` saiu).
+- Desconectar um aparelho e sair de todos os outros mandam o `DELETE` direto, sem transação interativa em volta (eram `BEGIN`, `DELETE` e `COMMIT`).
+- O teste do prazo da transação confere o invariante (prazo ≥ 2 × `lock_timeout` + 1 s, com o `lock_timeout` lido do banco) sem os 5,6 s de `pg_sleep`; `banco.ts` exporta os dois prazos.
+
+**Por quê nada mais mudou.** Nenhuma meta falhou com a máquina livre e todos os planos ficam abaixo de 1 ms (o `contarEnviosDe`, ~1 a 3 ms com 505 mil atividades). Por isso não entrou índice em `expira_em`, índice parcial de links pendentes, `fillfactor` (85% das renovações de sessão e 98% das escritas em `usuario` já são HOT) nem mudança no pool de threads (4 e 8 fios empatam).
