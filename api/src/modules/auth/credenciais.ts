@@ -16,6 +16,7 @@ import type { PrismaClient } from "../../generated/prisma/client.js";
 import { gerarTokenCsrf } from "../../plugins/csrf.js";
 import { ErroDeValidacao, ErroIndisponivel, ErroLinkInvalido } from "../../shared/erros.js";
 import type { Relogio } from "../../shared/relogio.js";
+import { MINUTO_MS } from "../../shared/tempo.js";
 import { registrarAtividade } from "../atividades/atividades.js";
 import type { EmailSender } from "../email/email.js";
 import type { FilaDeTarefas } from "../email/fila-de-tarefas.js";
@@ -38,7 +39,6 @@ import {
 } from "./tokens.js";
 import { buscarParaLogin, gravarSenha, travarUsuario } from "./usuarios.repositorio.js";
 
-const MINUTO_MS = 60 * 1000;
 /** Pedidos de "esqueci a senha" por hora por e-mail (RN14). */
 const PEDIDOS_POR_HORA = 3;
 

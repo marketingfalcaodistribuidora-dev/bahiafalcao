@@ -21,6 +21,7 @@ import {
   ErroNaoEncontrado,
 } from "../../shared/erros.js";
 import type { Relogio } from "../../shared/relogio.js";
+import { DIA_MS, HORA_MS, MINUTO_MS } from "../../shared/tempo.js";
 import { registrarAtividade } from "../atividades/atividades.js";
 import { revogarTodasAsSessoes } from "../auth/sessoes.js";
 import { emitirToken, invalidarTokensDoUsuario, apagarTokensDoUsuario } from "../auth/tokens.js";
@@ -47,9 +48,6 @@ import {
   type UsuarioDaLista,
 } from "./usuarios.repositorio.js";
 
-const MINUTO_MS = 60 * 1000;
-const HORA_MS = 60 * MINUTO_MS;
-const DIA_MS = 24 * HORA_MS;
 export const TAMANHO_DA_PAGINA = 25;
 
 type Papel = "admin" | "editor";

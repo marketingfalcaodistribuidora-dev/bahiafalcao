@@ -23,6 +23,7 @@ import {
   ErroSessaoExpirada,
 } from "../../shared/erros.js";
 import type { Relogio } from "../../shared/relogio.js";
+import { HORA_MS, MINUTO_MS } from "../../shared/tempo.js";
 import { registrarAtividade } from "../atividades/atividades.js";
 import type { Avisos } from "../auth/avisos.js";
 import { devolverTentativaDoUsuario, reservarTentativaDoUsuario } from "../auth/bloqueio.js";
@@ -56,9 +57,6 @@ import {
   lerNomeEEmail,
   type MinhaLinha,
 } from "./minha-conta.repositorio.js";
-
-const MINUTO_MS = 60 * 1000;
-const HORA_MS = 60 * MINUTO_MS;
 
 interface Quem {
   usuarioId: string;

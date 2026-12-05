@@ -8,6 +8,7 @@ import type { PrismaClient } from "../../generated/prisma/client.js";
 import { traduzirErroDoBanco } from "../../shared/erros-do-banco.js";
 import { ErroDeConflito } from "../../shared/erros.js";
 import type { Relogio } from "../../shared/relogio.js";
+import { DIA_MS, MINUTO_MS } from "../../shared/tempo.js";
 import { registrarAtividade } from "../atividades/atividades.js";
 import { emitirToken } from "../auth/tokens.js";
 import type { EmailSender } from "../email/email.js";
@@ -16,9 +17,6 @@ import { emailEmUso, gravarNome } from "../minha-conta/minha-conta.repositorio.j
 import { travarAdministradores, inserirConvidado, travarParaAcao } from "../usuarios/usuarios.repositorio.js";
 import { buscarPorEmail, contarAdministradoresAtivos, convitesPendentesDeAdmin } from "./instalacao.repositorio.js";
 import { emailAsciiValido, nomeValido } from "../usuarios/validacao.js";
-
-const MINUTO_MS = 60 * 1000;
-const DIA_MS = 24 * 60 * MINUTO_MS;
 
 /** Erro com mensagem segura para a tela do comando (nunca link, token, senha nem o texto de um erro interno). */
 export class ErroDeInstalacao extends Error {

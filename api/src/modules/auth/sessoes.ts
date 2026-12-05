@@ -7,6 +7,7 @@
 //   real pode ficar até 1 minuto menor que a "ideal"; nunca maior.
 // - Navegador e sistema vêm de uma lista fechada; o texto bruto do cabeçalho nunca é guardado.
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
+import { DIA_MS, MINUTO_MS } from "../../shared/tempo.js";
 import {
   apagarDaPessoa,
   apagarOutras,
@@ -25,9 +26,6 @@ export interface ConfiguracaoDeSessao {
   lembrarDias: number;
   tetoDias: number;
 }
-
-const MINUTO_MS = 60 * 1000;
-const DIA_MS = 24 * 60 * MINUTO_MS;
 
 export const NOME_DO_COOKIE = "__Host-sessao";
 

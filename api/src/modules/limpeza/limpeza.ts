@@ -5,6 +5,7 @@
 // mensagem do erro, que pode trazer SQL) e nada é tentado de novo antes da próxima vez. Nada aqui rejeita.
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { Relogio } from "../../shared/relogio.js";
+import { HORA_MS } from "../../shared/tempo.js";
 import type { LogDeSeguranca } from "../seguranca/seguranca.js";
 import {
   apagarAtividadesAntigas,
@@ -20,7 +21,7 @@ const PRAZO_TOTAL_MS = 60_000;
 /** Acima disto, `tentativa_desconhecida` alerta e é limpa na hora. Nunca deixa de criar linha (CA7.3). */
 const TETO_DE_TENTATIVAS = 200_000;
 const TENTATIVAS_ENTRE_CONFERENCIAS = 1_000;
-const INTERVALO_MS = 60 * 60 * 1000;
+const INTERVALO_MS = HORA_MS;
 
 export interface DependenciasDaLimpeza {
   banco: PrismaClient;

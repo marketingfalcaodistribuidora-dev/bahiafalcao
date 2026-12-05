@@ -12,6 +12,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
 import type { Situacao, TipoDeToken } from "../../generated/prisma/enums.js";
+import { HORA_MS } from "../../shared/tempo.js";
 import {
   acharValido,
   apagarDoUsuario,
@@ -24,8 +25,6 @@ import {
 
 type Cliente = PrismaClient | Prisma.TransactionClient;
 type Transacao = Prisma.TransactionClient;
-
-const UMA_HORA_MS = 60 * 60 * 1000;
 
 /** O token (de e-mail ou de sessão) tem sempre 256 bits em base64url: 43 caracteres. Qualquer outra coisa é lixo. */
 export const FORMATO_DO_TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -105,7 +104,7 @@ export function contarPedidosNaUltimaHora(
   cliente: Cliente,
   { usuarioId, tipo, agora }: { usuarioId: string; tipo: TipoDeToken; agora: Date },
 ): Promise<number> {
-  return contarCriadosDesde(cliente, { usuarioId, tipo, desde: new Date(agora.getTime() - UMA_HORA_MS) });
+  return contarCriadosDesde(cliente, { usuarioId, tipo, desde: new Date(agora.getTime() - HORA_MS) });
 }
 
 /** Invalida os links pendentes da pessoa (todos, ou só dos tipos pedidos). */
