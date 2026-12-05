@@ -140,6 +140,20 @@ export function criarServicoDeUsuarios(dependencias: DependenciasDeUsuarios): Se
     }
   }
 
+  /**
+   * Nunca deixar o sistema sem Administrador ativo (RN10, CA3.8). Defesa em profundidade: pela API, esta checagem
+   * não dispara, porque quem age já foi conferido como Administrador ativo (`conferirQuemAge`, sob a mesma trava) e
+   * nunca age sobre si mesmo; ela fica para o dia em que outro caminho (um comando, uma regra nova) mudar isso.
+   */
+  async function exigirOutroAdministradorAtivo(
+    tx: Parameters<typeof contarOutrosAdministradoresAtivos>[0],
+    id: string,
+  ) {
+    if ((await contarOutrosAdministradoresAtivos(tx, id)) === 0) {
+      throw nega("O sistema precisa de pelo menos um Administrador ativo.");
+    }
+  }
+
   function paraSaida(linha: LinhaDoUsuario, agora: Date, conviteVigente = false): UsuarioDaLista {
     return {
       id: linha.id,
@@ -264,9 +278,7 @@ export function criarServicoDeUsuarios(dependencias: DependenciasDeUsuarios): Se
         const linha = existente(await travarParaAcao(tx, id));
         if (papel === "editor" && linha.papel === "admin") {
           if (id === por) throw nega("Você não pode rebaixar a si mesmo.");
-          if (linha.situacao === "ativo" && (await contarOutrosAdministradoresAtivos(tx, id)) === 0) {
-            throw nega("O sistema precisa de pelo menos um Administrador ativo.");
-          }
+          if (linha.situacao === "ativo") await exigirOutroAdministradorAtivo(tx, id);
         }
         await atualizarNomeEPapel(tx, { id, ...(nome !== undefined && { nome }), ...(papel && { papel }) });
         const campos = [nome !== undefined && "nome", papel && "papel"].filter(Boolean).join(",");
@@ -286,9 +298,7 @@ export function criarServicoDeUsuarios(dependencias: DependenciasDeUsuarios): Se
         const linha = existente(await travarParaAcao(tx, id));
         if (id === por) throw nega("Você não pode desativar a si mesmo.");
         if (linha.situacao !== "ativo") throw nega("Só uma conta ativa pode ser desativada.");
-        if (linha.papel === "admin" && (await contarOutrosAdministradoresAtivos(tx, id)) === 0) {
-          throw nega("O sistema precisa de pelo menos um Administrador ativo.");
-        }
+        if (linha.papel === "admin") await exigirOutroAdministradorAtivo(tx, id);
         await atualizarSituacao(tx, { id, situacao: "desativado" });
         // Os links pendentes e todas as sessões caem na hora, na mesma transação.
         await invalidarTokensDoUsuario(tx, { usuarioId: id, agora });
@@ -364,13 +374,7 @@ export function criarServicoDeUsuarios(dependencias: DependenciasDeUsuarios): Se
         await conferirQuemAge(tx, por);
         const linha = existente(await travarParaAcao(tx, id));
         if (id === por) throw nega("Você não pode excluir a si mesmo.");
-        if (
-          linha.papel === "admin" &&
-          linha.situacao === "ativo" &&
-          (await contarOutrosAdministradoresAtivos(tx, id)) === 0
-        ) {
-          throw nega("O sistema precisa de pelo menos um Administrador ativo.");
-        }
+        if (linha.papel === "admin" && linha.situacao === "ativo") await exigirOutroAdministradorAtivo(tx, id);
         // Os links (com o e-mail novo de uma troca pendente) e as sessões somem; depois, nome, e-mail e senha.
         await apagarTokensDoUsuario(tx, id);
         await revogarTodasAsSessoes(tx, id);
