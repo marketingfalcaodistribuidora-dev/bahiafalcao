@@ -500,6 +500,21 @@ describe("trocar o e-mail (CA1.13b, CA1.13c, CA1.13d, CA4.7, CA5.10, CA5.11)", (
     expect(email.enviadas).toHaveLength(0);
   });
 
+  it("pedir a troca para o e-mail que já é o seu (D36): 409, antes do hash, sem link nem aviso", async () => {
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+
+    const erro = await falhaDe(
+      servico.editar({ ...eu(quem.id, sessao.id), emailNovo: quem.email ?? "", senhaAtual: SENHA }),
+    );
+    await depoisDosEnvios();
+
+    expect(erro).toBeInstanceOf(ErroDeConflito);
+    expect((erro as ErroDeConflito).campos).toEqual({ emailNovo: "Este já é o seu e-mail." });
+    expect(hashesCalculados).toBe(0);
+    expect(email.enviadas).toHaveLength(0);
+  });
+
   it("pedir de novo invalida o link anterior (um só link de troca pendente por pessoa)", async () => {
     const quem = await pessoa();
     const { sessao } = await sessaoDe(quem.id);
