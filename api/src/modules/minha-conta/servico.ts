@@ -228,6 +228,14 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
       }
 
       if (emailNovo === linha.email) throw new ErroDeConflito({ emailNovo: "Este já é o seu e-mail." });
+      // O teto de e-mails por hora, conferido antes do hash (barato, sem gastar tentativa). A conferência exata
+      // fica na transação, sob a trava de envios: dois pedidos ao mesmo tempo podem passar daqui juntos.
+      const umaHoraAtras = new Date(agora.getTime() - HORA_MS);
+      if (
+        (await contarEnviosDe(banco, { usuarioId: linha.id, desde: umaHoraAtras })) >= configuracao.limiteEmailsPorHora
+      ) {
+        throw new ErroMuitasRequisicoes();
+      }
       await conferirSenhaAtual(linha, senhaAtual ?? "", quem);
 
       let token: string;
@@ -243,10 +251,7 @@ export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta)
           if (!(await sessaoExiste(tx, { usuarioId: linha.id, sessaoId: quem.sessaoId }))) {
             throw new ErroSessaoExpirada();
           }
-          const enviados = await contarEnviosDe(tx, {
-            usuarioId: linha.id,
-            desde: new Date(agora.getTime() - HORA_MS),
-          });
+          const enviados = await contarEnviosDe(tx, { usuarioId: linha.id, desde: umaHoraAtras });
           if (enviados >= configuracao.limiteEmailsPorHora) throw new ErroMuitasRequisicoes();
           if (await emailEmUso(tx, emailNovo)) {
             throw new ErroDeConflito({ emailNovo: "Este e-mail já está em uso." });

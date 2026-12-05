@@ -600,6 +600,23 @@ describe("trocar o e-mail (CA1.13b, CA1.13c, CA1.13d, CA4.7, CA5.10, CA5.11)", (
     expect(email.enviadas).toHaveLength(enviados);
   });
 
+  it("no teto de e-mails por hora (CA5.11), o 429 vem antes do hash: nenhum hash e nenhuma tentativa gasta", async () => {
+    montar({ limiteEmailsPorHora: 2 });
+    const quem = await pessoa();
+    const { sessao } = await sessaoDe(quem.id);
+    await servico.editar({ ...eu(quem.id, sessao.id), emailNovo: "d@exemplo.com", senhaAtual: SENHA });
+    await servico.editar({ ...eu(quem.id, sessao.id), emailNovo: "e@exemplo.com", senhaAtual: SENHA });
+    const hashesAntes = hashesCalculados;
+
+    const erro = await falhaDe(
+      servico.editar({ ...eu(quem.id, sessao.id), emailNovo: "f@exemplo.com", senhaAtual: "Senha-Errada-1" }),
+    );
+
+    expect(erro).toBeInstanceOf(ErroMuitasRequisicoes);
+    expect(hashesCalculados).toBe(hashesAntes);
+    expect((await prisma().usuario.findUniqueOrThrow({ where: { id: quem.id } })).tentativasFalhas).toBe(0);
+  });
+
   describe("confirmar no e-mail novo", () => {
     it("o e-mail muda, o link deixa de valer, todas as sessões e os outros links caem, e o antigo recebe o aviso", async () => {
       const quem = await pessoa({ nome: "Ana Souza" });

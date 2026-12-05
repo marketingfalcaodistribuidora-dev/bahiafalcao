@@ -55,10 +55,10 @@ export async function travarEnviosDe(tx: Transacao, usuarioId: string): Promise<
  * enviados ao desbloquear).
  */
 export async function contarEnviosDe(
-  tx: Transacao,
+  cliente: Cliente,
   { usuarioId, desde }: { usuarioId: string; desde: Date },
 ): Promise<number> {
-  return tx.atividade.count({
+  return cliente.atividade.count({
     where: {
       usuarioId,
       criadoEm: { gt: desde },
