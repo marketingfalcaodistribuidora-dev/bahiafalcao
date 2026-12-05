@@ -1,8 +1,10 @@
 # API do catálogo: acesso e usuários (Fase 1, spec 002)
 
-O que existe, como funciona e por quê. Este documento cresce junto com o código (uma seção por tarefa) e é consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D34).
+O que existe, como funciona e por quê. Este documento cresceu junto com o código (uma seção por tarefa) e foi consolidado na T017. As regras estão em `specs/002-acesso-e-usuarios/` (spec, plano e tarefas) e as decisões em `docs/decisoes-em-aberto.md` (D21 a D36, R12).
 
-**Estado:** bloco A (T001 a T005) pronto e revisado: configuração, tabelas, senhas, tokens de e-mail e envio de e-mail. Bloco B pronto e aprovado pelos quatro revisores em duas rodadas (T006 a T009: sessões, CSRF, autenticação, login e logout; veja "Correções do review-gate do bloco B", no fim). Login e logout já existem (bloco B); aceitar convite, "esqueci a senha" e redefinir senha também (T010); a gestão de usuários (T011), "Minha conta" (T012) e os comandos de instalação (T013) também: o bloco C está implementado, falta o review-gate dele.
+**Estado (05/12/2026):** a fase está implementada. Os blocos A (T001 a T005: configuração, tabelas, senhas, tokens e e-mail), B (T006 a T009: sessões, CSRF, autenticação, login e logout) e C (T010 a T013: links dos e-mails, usuários, Minha conta e comandos de instalação) foram aprovados pelos quatro revisores; o fechamento (T014 matriz e varreduras, T015 limpeza, T016 performance e a parte de código e documentação da T017) também está feito. Falta o review-gate da fase inteira; depois dele, a fase vai para a `main` por PR, mesclada sozinha com o CI verde e a aprovação de um `revisor-de-pr` independente, sem memória da conversa (R12). Ficam pendentes as medições numa VPS Linux (T016), que ainda não existe.
+
+**Mudanças de regra aprovadas pelo responsável durante a fase:** trocar ou redefinir a senha cancela a troca de e-mail pendente (RN15, CA1.6b, CA1.13); desbloquear com link de senha conta no teto de e-mails por hora (CA5.11); a sessão de quem troca a senha ou pede a troca de e-mail é conferida de novo depois do hash (CA3.11b); o limite por IP vale também para trocar a senha e pedir a troca de e-mail (RN22, CA5.3); o que fazer quando a limpeza falha (D35); e a PR e o merge automáticos no fim da fase (R12).
 
 ## Configuração de acesso (T001)
 
@@ -208,7 +210,7 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 
 **Estados (decisão do plano):** só se desativa quem está ativo e só se reativa quem está desativado; para desfazer um convite errado, exclui-se. Quem já tem senha não recebe convite (409). Excluído responde **404 em tudo**, como se nunca tivesse existido.
 
-**Convite e e-mail (CA1.7, CA1.8, CA6.1):** o link (com `#token=`, que não vai para servidor, log nem `Referer`) vai na resposta **só uma vez**, e a exibição fica em `atividade` como `convite_link_exibido`, sem o link, o nome nem o e-mail. O e-mail do convite é enviado **depois** de gravar, fora de transação, e aguardado com o tempo limite do adaptador: se o serviço de e-mail estiver fora, o usuário nasce com convite pendente e a resposta avisa `emailEnviado: false`, trazendo o link para copiar. O **teto de e-mails por hora** (`LIMITE_EMAILS_POR_HORA`) conta as linhas de `atividade` de quem convida (convites e reenvios, mais as trocas de e-mail da T012) sob uma trava por pessoa, então vale mesmo com pedidos ao mesmo tempo e sobrevive a reinícios; passou do teto, 429 e nenhum e-mail sai.
+**Convite e e-mail (CA1.7, CA1.8, CA6.1):** o link (com `#token=`, que não vai para servidor, log nem `Referer`) vai na resposta **só uma vez**, e a exibição fica em `atividade` como `convite_link_exibido`, sem o link, o nome nem o e-mail. O e-mail do convite é enviado **depois** de gravar, fora de transação, e aguardado com o tempo limite do adaptador: se o serviço de e-mail estiver fora, o usuário nasce com convite pendente e a resposta avisa `emailEnviado: false`, trazendo o link para copiar. O **teto de e-mails por hora** (`LIMITE_EMAILS_POR_HORA`) conta as linhas de `atividade` de quem convida (convites e reenvios, mais as trocas de e-mail da T012 e os links de senha do desbloqueio, CA5.11) sob uma trava por pessoa, então vale mesmo com pedidos ao mesmo tempo e sobrevive a reinícios; passou do teto, 429 e nenhum e-mail sai.
 
 **Excluir (LGPD, CA1.12, CA1.12b):** apaga os links (inclusive o e-mail novo de uma troca pendente) e as sessões, e zera nome, e-mail e hash da senha; o `id` fica e o histórico (`atividade`, que nunca leva nome nem e-mail) segue apontando para ele. Uma varredura de `usuario`, `token`, `sessao` e `atividade` não acha mais nenhum dado da pessoa, e o e-mail liberado pode ser convidado de novo.
 
@@ -226,13 +228,13 @@ Os quatro revisores olharam T006 a T009; segurança e performance aprovaram, bac
 | `GET /minha-conta/sessoes` | aparelhos: só as próprias sessões, com navegador, sistema, último uso e `atual` |
 | `DELETE /minha-conta/sessoes/{id}` | desconecta uma (a de outra pessoa dá 404, CA3.7); se for a atual, o cookie é limpo |
 | `DELETE /minha-conta/sessoes` | "sair de todos os outros": mantém só a atual |
-| `POST /confirmar-troca-email` | **pública** (só `Origin`): o link vem do e-mail novo, sem sessão; 204 |
+| `POST /confirmar-troca-email` | **pública** (só `Origin`): o link vem do e-mail novo, sem sessão; 204, e o cookie do navegador só é apagado se era de uma sessão da pessoa |
 
 **A senha atual (CA3.11, CA5.10).** Pedida para trocar a senha e para trocar o e-mail, passa pela fila de hash e conta nas **mesmas tentativas do login**: a tentativa é reservada antes do hash, errar é **403** `senha_atual_incorreta` (nunca 401, para a tela não mostrar "Você foi desconectado"), e no limite a conta bloqueia: a sexta tentativa, até com a senha certa, é **423** sem calcular hash, e o bloqueio gera a linha de auditoria e o aviso por e-mail, como no login. Um 503 da fila devolve a tentativa. Acertar zera a contagem. Trocar o e-mail **sem** `senhaAtual` é 400 no campo `senhaAtual`.
 
 **Trocar a senha (CA1.13).** As regras da senha nova são conferidas antes de qualquer hash (400 no campo `senhaNova`, sem gastar tentativa). Depois vêm **dois hashes, um depois do outro** (conferir a atual, gerar a nova), nunca aninhados e nunca dentro de transação. Uma transação curta trava a pessoa, grava a senha, mata os links de redefinição e a troca de e-mail pendentes e encerra as **outras** sessões; a atual continua, e o cookie da resposta nunca é o de apagar. O aviso "sua senha foi alterada" sai depois da resposta.
 
-**Trocar o e-mail (CA1.13b a CA1.13d, CA4.7).** Nada muda até a confirmação no endereço **novo**: o pedido grava um link (um só pendente por pessoa; pedir de novo invalida o anterior), manda o link de confirmação ao endereço novo e um aviso ao endereço **antigo** (com o novo mascarado). Se o e-mail já é de outra pessoa, inclusive convidada ou desativada, é 409 no campo `emailNovo`. Conta no teto de e-mails por hora (429, nenhum e-mail sai). **Confirmar:** uma consulta barata valida o link, e uma transação trava a pessoa, consome o link, troca o e-mail, invalida os outros links e **derruba todas as sessões** (a confirmação vem do e-mail, sem sessão própria), e o endereço antigo recebe o aviso da troca. A unicidade vale na confirmação: se alguém recebeu esse e-mail em convite no meio do caminho, é 409 e **nada é gasto**. Link usado, vencido, inexistente, de outro tipo ou fora do formato: 400 `link_invalido`, sempre igual.
+**Trocar o e-mail (CA1.13b a CA1.13d, CA4.7).** Nada muda até a confirmação no endereço **novo**: o pedido grava um link (um só pendente por pessoa; pedir de novo invalida o anterior), manda o link de confirmação ao endereço novo e um aviso ao endereço **antigo** (com o novo mascarado). Se o e-mail já é de outra pessoa, inclusive convidada ou desativada, é 409 no campo `emailNovo`; se é o da própria pessoa, também (409 "Este já é o seu e-mail.", antes do hash: decisão D36, em aberto com a proposta de manter). Conta no teto de e-mails por hora (429, nenhum e-mail sai): uma contagem barata vem antes do hash (quem já está no teto não gasta hash nem tentativa) e a conferência exata, na transação, sob a trava de envios. **Confirmar:** uma consulta barata valida o link, e uma transação trava a pessoa, consome o link, troca o e-mail, invalida os outros links e **derruba todas as sessões** (a confirmação vem do e-mail, sem sessão própria), e o endereço antigo recebe o aviso da troca. A unicidade vale na confirmação: se alguém recebeu esse e-mail em convite no meio do caminho, é 409 `conflito` e **nada é gasto**; como o corpo desta rota só tem o link, o erro não aponta campo e diz o motivo na mensagem ("Este e-mail já está em uso."). O cookie do navegador onde se confirma só é apagado se era de uma sessão da pessoa (que caiu junto com as outras): confirmar num navegador com a sessão de outra pessoa não a desconecta. Link usado, vencido, inexistente, de outro tipo ou fora do formato: 400 `link_invalido`, sempre igual.
 
 **Registro:** `nome_alterado`, `senha_alterada`, `troca_email_pedida` e `troca_email_confirmada`, sem nome, e-mail nem link.
 
@@ -274,7 +276,7 @@ Os quatro revisores olharam T010 a T013 em 30/11/2026. Backend e performance apr
 - O serviço de instalação lê o banco por `instalacao.repositorio.ts`; rodar `criar-admin` de novo com outro nome corrige o nome da conta pendente.
 - Testes: o 503 da fila de hash em Minha conta devolve a tentativa; os testes de rota usam relógio parado e contador em vez de `Date.now` e `Math.random`; nada de `expect` dentro de `if`.
 
-**2ª rodada (30/11/2026): os quatro APROVARAM.** Backend (Médio) e segurança (Baixo) acharam a mesma corrida: se a dona troca ou redefine a senha enquanto o pedido de quem tem a senha roubada ainda calcula o hash, a transação dele seguia e emitia um link de troca de e-mail novo, ou gravava uma senha que ele conhece. Corrigido: **sob a trava da pessoa, trocar a senha e pedir troca de e-mail exigem que a sessão de quem pediu ainda exista** (os dois caminhos de troca de senha a apagam); senão, 401 `sessao_expirada`.
+**2ª rodada (30/11/2026): os quatro APROVARAM.** Backend (Médio) e segurança (Baixo) acharam a mesma corrida: se a dona troca ou redefine a senha enquanto o pedido de quem tem a senha roubada ainda calcula o hash, a transação dele seguia e emitia um link de troca de e-mail novo, ou gravava uma senha que ele conhece. Corrigido: **sob a trava da pessoa, trocar a senha e pedir troca de e-mail exigem que a sessão de quem pediu ainda exista** (os dois caminhos de troca de senha a apagam); senão, 401 `sessao_expirada` (CA3.11b, novo na spec).
 
 O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 
@@ -290,7 +292,7 @@ O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 
 **Mudanças de código.**
 
-- **Limite por IP em Minha conta.** `PUT /minha-conta/senha` e `PUT /minha-conta` **com `emailNovo`** passam a usar o mesmo limite das rotas de acesso (`LIMITE_ACESSO_POR_IP`, 20 por 15 minutos), antes do hash: com a senha atual certa, uma pessoa sozinha ocupava o teto global de hashes. Trocar só o nome não conta nem é barrado: em `PUT /minha-conta` o limite roda no `preHandler`, com o corpo já validado, e só vale para o pedido com `emailNovo`. Nessa rota o `LIMITE_IGNORAR_IPS` (só da medição de performance) não se aplica.
+- **Limite por IP em Minha conta (RN22 e CA5.3, mudança aprovada em 02/12/2026).** `PUT /minha-conta/senha` e `PUT /minha-conta` **com `emailNovo`** passam a usar o mesmo limite das rotas de acesso (`LIMITE_ACESSO_POR_IP`, 20 por 15 minutos), antes do hash: com a senha atual certa, uma pessoa sozinha ocupava o teto global de hashes. Trocar só o nome não conta nem é barrado: em `PUT /minha-conta` o limite roda no `preHandler`, com o corpo já validado, e só vale para o pedido com `emailNovo`. Nessa rota o `LIMITE_IGNORAR_IPS` (só da medição de performance) não se aplica.
 - **Tipo do P2028 no log.** O P2028 continua 503 para o cliente, mas o log da aplicação diz o tipo: `nao_comecou` e `prazo_vencido` (passageiros, `warn`) ou `transacao_fechada` (usar a transação depois do fim, defeito de programação, `error`). O tipo vem da mensagem do Prisma 7.10.1, lida só em `traduzirErroDoBanco`; só o código e o tipo vão ao log. Um teste de integração confere os três com erros reais.
 - **Cobertura por parte.** O `vitest.config.ts` confere 90% (linhas, ramos, funções e instruções) em **cada** módulo de `src/modules/`, em `src/plugins/` e em `src/shared/`, além do global: antes, um módulo abaixo de 90% se escondia atrás dos outros (instalação estava em 81% de ramos e Minha conta em 87%). Os ramos que faltavam ganharam teste (fila de hash sem vaga, pessoa desativada durante os hashes, a corrida do e-mail no `criar-admin`, banco fora do ar). `src/cli/` entrou na cobertura, menos os dois arquivos de entrada (`criar-admin.ts` e `recuperar-admin.ts`), que só ligam as peças e rodam como processo nos testes de integração.
 
@@ -335,3 +337,27 @@ O que ficou para depois está distribuído no `tasks.md` (T014, T016 e T017).
 - O teste do prazo da transação confere o invariante (prazo ≥ 2 × `lock_timeout` + 1 s, com o `lock_timeout` lido do banco) sem os 5,6 s de `pg_sleep`; `banco.ts` exporta os dois prazos.
 
 **Por quê nada mais mudou.** Nenhuma meta falhou com a máquina livre e todos os planos ficam abaixo de 1 ms (o `contarEnviosDe`, ~1 a 3 ms com 505 mil atividades). Por isso não entrou índice em `expira_em`, índice parcial de links pendentes, `fillfactor` (85% das renovações de sessão e 98% das escritas em `usuario` já são HOT) nem mudança no pool de threads (4 e 8 fios empatam).
+
+## Fechamento (T017)
+
+**O quê.** Os Baixos de código que os review-gates do bloco C e a T016 deixaram, a documentação da fase (este documento, `api/README.md`, `api/CHANGELOG.md`, `api/.env.example`, a tabela de comandos do `api/CLAUDE.md`) e a decisão D36. O review-gate da fase inteira vem depois.
+
+**Mudanças de comportamento (com teste visto vermelho antes):**
+
+- `POST /confirmar-troca-email` só apaga o cookie do navegador se ele era de uma sessão da pessoa que confirmou (antes apagava sempre, mesmo o de outra pessoa ou sem cookie). A conferência é uma contagem pelo índice único de `sessao(token_hash)`, na mesma transação, antes de derrubar as sessões.
+- O 409 dessa confirmação não aponta mais o campo `emailNovo`, que não existe no corpo dela; `ErroDeConflito` passou a aceitar a mensagem.
+- O pedido de troca de e-mail confere o teto de e-mails por hora **antes** do hash da senha atual: quem já está no teto recebe 429 sem gastar hash nem tentativa (antes, com a senha errada, levava 403 e uma tentativa a mais).
+- Criar um link (`token.create`) pede só o `id` de volta: o `RETURNING` não traz mais o hash do link nem o e-mail novo (o mesmo conserto da T016 para `usuario`).
+
+**Refatorações (a suíte inteira verde antes e depois, sem mudar resposta):**
+
+- `src/modules/auth/rotas-comuns.ts`: o limite do corpo, o limite por IP de 15 minutos, `autenticacaoDe` (quem faz a requisição), os parâmetros com `id`, o corpo vazio e o esquema e a saída da pessoa, que as rotas de acesso, de Minha conta e de usuários repetiam. A lista de usuários estende o esquema da pessoa ativa com a situação derivada.
+- `src/shared/tempo.ts`: `MINUTO_MS`, `HORA_MS` e `DIA_MS`, antes declarados em seis módulos.
+- A situação derivada (convite pendente ou expirado, ativo, bloqueado, desativado) é um fragmento de SQL só (`situacaoDerivada`), usado na página da lista e na contagem; o convite vigente também (`conviteVigenteDe`).
+- `SITUACOES_DA_LISTA` é `as const satisfies`, e as rotas de usuários não têm mais `as`.
+- Minha conta não recebe mais `email`, `ligacoes` nem as filas (todo e-mail dela sai pelos avisos); as ligações da administração são montadas uma vez em `montarServicosDeAcesso`.
+- A instalação não importa mais o repositório de Minha conta: `emailEmUso` foi para o repositório de usuários, e `gravarNome` saiu (era o `atualizarNomeEPapel` só com o nome).
+- As três checagens de "o sistema precisa de pelo menos um Administrador ativo" ficaram numa função, com o comentário de defesa em profundidade: pela API elas não disparam, porque quem age já é um Administrador ativo, conferido sob a mesma trava, e nunca age sobre si mesmo.
+- Nomes de teste citam a regra que provam, não a rodada de revisão.
+
+**Por quê.** Nenhum desses itens era falha explorável (todos Baixos); juntos, deixam cada regra num lugar só antes de a Fase 3 trazer mais rotas e mais escritas, e a documentação fiel ao que o código faz.
