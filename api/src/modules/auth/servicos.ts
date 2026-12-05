@@ -105,12 +105,14 @@ export function montarServicosDeAcesso({
     pausar: (ms) => esperar(ms),
   });
 
+  // Os endereços das telas da administração (links dos e-mails), montados uma vez para todos os serviços.
+  const ligacoes = ligacoesDaAdmin(configuracao.acesso.urlDaAdmin);
   const avisos = criarAvisos({
     banco: pecas.banco,
     email: pecas.email,
     filaDeEnvio: filas.envio,
     filaDoBanco: filas.banco,
-    ligacoes: ligacoesDaAdmin(configuracao.acesso.urlDaAdmin),
+    ligacoes,
     configuracao: configuracao.acesso,
     relogio,
     seguranca,
@@ -139,7 +141,7 @@ export function montarServicosDeAcesso({
     seguranca,
     avisos,
     email: pecas.email,
-    ligacoes: ligacoesDaAdmin(configuracao.acesso.urlDaAdmin),
+    ligacoes,
     filaDeEnvio: filas.envio,
     filaDoBanco: filas.banco,
   });
@@ -149,7 +151,7 @@ export function montarServicosDeAcesso({
     relogio,
     configuracao: configuracao.acesso,
     email: pecas.email,
-    ligacoes: ligacoesDaAdmin(configuracao.acesso.urlDaAdmin),
+    ligacoes,
     seguranca,
     filaDeEnvio: filas.envio,
   });
@@ -162,10 +164,6 @@ export function montarServicosDeAcesso({
     chaveCsrf: subchaves.csrf,
     seguranca,
     avisos,
-    email: pecas.email,
-    ligacoes: ligacoesDaAdmin(configuracao.acesso.urlDaAdmin),
-    filaDeEnvio: filas.envio,
-    filaDoBanco: filas.banco,
   });
 
   return {

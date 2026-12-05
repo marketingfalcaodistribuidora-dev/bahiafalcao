@@ -135,10 +135,6 @@ function montar(ajustes: { limiteEmailsPorHora?: number; filaDeHash?: FilaDeHash
     chaveCsrf: subchaves.csrf,
     seguranca,
     avisos,
-    email,
-    ligacoes,
-    filaDeEnvio,
-    filaDoBanco,
   });
 }
 

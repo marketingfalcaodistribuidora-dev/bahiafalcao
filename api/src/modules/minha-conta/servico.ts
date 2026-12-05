@@ -45,9 +45,6 @@ import {
   invalidarTokensDoUsuario,
 } from "../auth/tokens.js";
 import { gravarSenha, travarUsuario, zerarContagemDeErros } from "../auth/usuarios.repositorio.js";
-import type { EmailSender } from "../email/email.js";
-import type { FilaDeTarefas } from "../email/fila-de-tarefas.js";
-import type { ligacoesDaAdmin } from "../email/modelos.js";
 import type { LogDeSeguranca } from "../seguranca/seguranca.js";
 import { contarEnviosDe, travarEnviosDe } from "../usuarios/usuarios.repositorio.js";
 import {
@@ -115,11 +112,8 @@ export interface DependenciasDeMinhaConta {
   filaDeHash: FilaDeHash;
   chaveCsrf: Buffer;
   seguranca: LogDeSeguranca;
+  /** Todo e-mail de Minha conta sai pelos avisos (pela fila, depois da resposta). */
   avisos: Avisos;
-  email: EmailSender;
-  ligacoes: ReturnType<typeof ligacoesDaAdmin>;
-  filaDeEnvio: FilaDeTarefas;
-  filaDoBanco: FilaDeTarefas;
 }
 
 export function criarServicoDeMinhaConta(dependencias: DependenciasDeMinhaConta): ServicoDeMinhaConta {
