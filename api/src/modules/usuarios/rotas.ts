@@ -5,42 +5,25 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { ErroNaoAutenticado } from "../../shared/erros.js";
+import {
+  LIMITE_DO_CORPO,
+  autenticacaoDe,
+  corpoVazio,
+  esquemaDoUsuarioAtivo,
+  parametrosComId,
+  pessoaParaSaida as saida,
+} from "../auth/rotas-comuns.js";
 import type { ServicoDeUsuarios } from "./servico.js";
-import { SITUACOES_DA_LISTA, type UsuarioDaLista } from "./usuarios.repositorio.js";
+import { SITUACOES_DA_LISTA } from "./usuarios.repositorio.js";
 import { esquemaDoEmail, esquemaDoNome, esquemaDoPapel } from "./validacao.js";
 
-const LIMITE_DO_CORPO = 10 * 1024;
-
-const esquemaDoUsuario = z.object({
-  id: z.string(),
-  nome: z.string(),
-  email: z.string(),
-  papel: z.enum(["admin", "editor"]),
-  situacao: z.enum(SITUACOES_DA_LISTA),
-  ultimoAcesso: z.string().nullable(),
-  criadoEm: z.string(),
-});
+/** A pessoa na gestão de usuários: os mesmos campos, com a situação derivada (convite pendente, bloqueado...). */
+const esquemaDoUsuario = esquemaDoUsuarioAtivo.extend({ situacao: z.enum(SITUACOES_DA_LISTA) });
 const esquemaDoConvite = z.object({ emailEnviado: z.boolean(), link: z.string() });
-
-const saida = (usuario: UsuarioDaLista) => ({
-  id: usuario.id,
-  nome: usuario.nome,
-  email: usuario.email,
-  papel: usuario.papel,
-  situacao: usuario.situacao,
-  ultimoAcesso: usuario.ultimoAcesso?.toISOString() ?? null,
-  criadoEm: usuario.criadoEm.toISOString(),
-});
-
-const parametros = z.strictObject({ id: z.uuid({ error: "Identificador inválido." }) });
-const corpoVazio = z.strictObject({}).nullish();
 
 /** Quem faz a ação: a pessoa da sessão (o plugin `acesso` já garantiu que ela existe e é Administrador). */
 function quemAge(pedido: FastifyRequest): { por: string; ip: string } {
-  const autenticacao = pedido.autenticacao;
-  if (!autenticacao) throw new ErroNaoAutenticado();
-  return { por: autenticacao.usuario.id, ip: pedido.ip };
+  return { por: autenticacaoDe(pedido).usuario.id, ip: pedido.ip };
 }
 
 export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { usuarios: ServicoDeUsuarios }): void {
@@ -89,7 +72,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
     {
       ...comum,
       schema: {
-        params: parametros,
+        params: parametrosComId,
         body: z
           .strictObject({ nome: esquemaDoNome.optional(), papel: esquemaDoPapel.optional() })
           .refine((corpo) => corpo.nome !== undefined || corpo.papel !== undefined, {
@@ -114,7 +97,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
     {
       ...comum,
       schema: {
-        params: parametros,
+        params: parametrosComId,
         // O servidor também confere o EXCLUIR (o serviço): a tela não é a única barreira.
         body: z.strictObject({ confirmacao: z.literal("EXCLUIR", { error: "Digite EXCLUIR para confirmar." }) }),
         response: { 204: z.null() },
@@ -130,7 +113,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
     "/api/admin/usuarios/:id/reenviar-convite",
     {
       ...comum,
-      schema: { params: parametros, body: corpoVazio, response: { 200: z.object({ convite: esquemaDoConvite }) } },
+      schema: { params: parametrosComId, body: corpoVazio, response: { 200: z.object({ convite: esquemaDoConvite }) } },
     },
     (pedido) => usuarios.reenviarConvite({ id: pedido.params.id, ...quemAge(pedido) }),
   );
@@ -139,7 +122,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
     "/api/admin/usuarios/:id/desativar",
     {
       ...comum,
-      schema: { params: parametros, body: corpoVazio, response: { 200: z.object({ usuario: esquemaDoUsuario }) } },
+      schema: { params: parametrosComId, body: corpoVazio, response: { 200: z.object({ usuario: esquemaDoUsuario }) } },
     },
     async (pedido) => ({
       usuario: saida((await usuarios.desativar({ id: pedido.params.id, ...quemAge(pedido) })).usuario),
@@ -150,7 +133,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
     "/api/admin/usuarios/:id/reativar",
     {
       ...comum,
-      schema: { params: parametros, body: corpoVazio, response: { 200: z.object({ usuario: esquemaDoUsuario }) } },
+      schema: { params: parametrosComId, body: corpoVazio, response: { 200: z.object({ usuario: esquemaDoUsuario }) } },
     },
     async (pedido) => ({
       usuario: saida((await usuarios.reativar({ id: pedido.params.id, ...quemAge(pedido) })).usuario),
@@ -162,7 +145,7 @@ export function registrarRotasDeUsuarios(app: FastifyInstance, { usuarios }: { u
     {
       ...comum,
       schema: {
-        params: parametros,
+        params: parametrosComId,
         body: z.strictObject({ enviarLinkDeSenha: z.boolean().optional() }).nullish(),
         response: { 200: z.object({ usuario: esquemaDoUsuario }) },
       },

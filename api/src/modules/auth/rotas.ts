@@ -5,35 +5,17 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ConfiguracaoDeAcesso } from "../../config/env.js";
-import { chaveDoIp } from "../../plugins/seguranca.js";
 import { LIMITE_DA_SENHA } from "./senha.js";
 import type { ServicoDeCredenciais } from "./credenciais.js";
-import type { ResultadoDoLogin, ServicoDeLogin, UsuarioLogado } from "./login.js";
+import type { ResultadoDoLogin, ServicoDeLogin } from "./login.js";
+import {
+  LIMITE_DO_CORPO,
+  corpoVazio,
+  esquemaDoUsuarioAtivo,
+  limiteDeAcessoPorIp,
+  pessoaParaSaida,
+} from "./rotas-comuns.js";
 import { NOME_DO_COOKIE, opcoesDoCookie, opcoesParaApagarOCookie } from "./sessoes.js";
-
-const LIMITE_DO_CORPO = 10 * 1024;
-const QUINZE_MINUTOS = "15 minutes";
-
-/** A pessoa como a API a mostra: lista fechada de campos (RN26). */
-export const esquemaDoUsuario = z.object({
-  id: z.string(),
-  nome: z.string(),
-  email: z.string(),
-  papel: z.enum(["admin", "editor"]),
-  situacao: z.literal("ativo"),
-  ultimoAcesso: z.string().nullable(),
-  criadoEm: z.string(),
-});
-
-export const paraSaida = (usuario: UsuarioLogado) => ({
-  id: usuario.id,
-  nome: usuario.nome,
-  email: usuario.email,
-  papel: usuario.papel,
-  situacao: usuario.situacao,
-  ultimoAcesso: usuario.ultimoAcesso.toISOString(),
-  criadoEm: usuario.criadoEm.toISOString(),
-});
 
 const corpoDoLogin = z.strictObject({
   email: z.string().trim().min(1).max(254),
@@ -51,7 +33,7 @@ const corpoDeAceitar = z.strictObject({ ...corpoComLink, manterConectado: z.bool
 const corpoDeEsqueci = z.strictObject({ email: z.string().trim().min(1).max(254) });
 
 /** A resposta de quem acabou de entrar (login, aceitar convite, redefinir): a pessoa e o token CSRF. */
-const esquemaDeEntrada = z.object({ usuario: esquemaDoUsuario, csrfToken: z.string() });
+const esquemaDeEntrada = z.object({ usuario: esquemaDoUsuarioAtivo, csrfToken: z.string() });
 
 /** Abre a sessão no navegador: o cookie (de sessão, ou com Max-Age no "Manter conectado") e o corpo da resposta. */
 function abrirSessao(resposta: FastifyReply, resultado: ResultadoDoLogin) {
@@ -64,7 +46,7 @@ function abrirSessao(resposta: FastifyReply, resultado: ResultadoDoLogin) {
       agora: resultado.usuario.ultimoAcesso,
     }),
   );
-  return { usuario: paraSaida(resultado.usuario), csrfToken: resultado.csrfToken };
+  return { usuario: pessoaParaSaida(resultado.usuario), csrfToken: resultado.csrfToken };
 }
 
 export function registrarRotasDeAuth(
@@ -80,11 +62,7 @@ export function registrarRotasDeAuth(
   },
 ): void {
   const rotas = app.withTypeProvider<ZodTypeProvider>();
-  const limiteDeAcesso = {
-    max: configuracao.limiteAcessoPorIp,
-    timeWindow: QUINZE_MINUTOS,
-    keyGenerator: (pedido: { ip: string }) => chaveDoIp(pedido.ip),
-  };
+  const limiteDeAcesso = limiteDeAcessoPorIp(configuracao.limiteAcessoPorIp);
 
   rotas.post(
     "/api/admin/login",
@@ -176,8 +154,7 @@ export function registrarRotasDeAuth(
     {
       bodyLimit: LIMITE_DO_CORPO,
       config: { acesso: "publico" },
-      // O corpo é vazio; se vier, campo desconhecido é recusado como em toda rota.
-      schema: { body: z.strictObject({}).nullish(), response: { 204: z.null() } },
+      schema: { body: corpoVazio, response: { 204: z.null() } },
     },
     async (pedido, resposta) => {
       const { "__Host-sessao": cookie } = pedido.cookies;

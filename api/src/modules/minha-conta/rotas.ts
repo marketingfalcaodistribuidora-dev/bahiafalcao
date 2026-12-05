@@ -6,47 +6,28 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ConfiguracaoDeAcesso } from "../../config/env.js";
-import { chaveDoIp } from "../../plugins/seguranca.js";
-import { ErroNaoAutenticado } from "../../shared/erros.js";
+import {
+  LIMITE_DO_CORPO,
+  autenticacaoDe,
+  corpoVazio,
+  esquemaDoUsuarioAtivo,
+  limiteDeAcessoPorIp,
+  parametrosComId,
+  pessoaParaSaida,
+} from "../auth/rotas-comuns.js";
 import { LIMITE_DA_SENHA } from "../auth/senha.js";
 import { NOME_DO_COOKIE, opcoesParaApagarOCookie } from "../auth/sessoes.js";
 import { esquemaDoEmail, esquemaDoNome } from "../usuarios/validacao.js";
-import type { ServicoDeMinhaConta, MinhaConta } from "./servico.js";
+import type { ServicoDeMinhaConta } from "./servico.js";
 
-const LIMITE_DO_CORPO = 10 * 1024;
-const QUINZE_MINUTOS = "15 minutes";
-
-const esquemaDoUsuario = z.object({
-  id: z.string(),
-  nome: z.string(),
-  email: z.string(),
-  papel: z.enum(["admin", "editor"]),
-  situacao: z.literal("ativo"),
-  ultimoAcesso: z.string().nullable(),
-  criadoEm: z.string(),
-});
-
-const saida = (usuario: MinhaConta["usuario"]) => ({
-  id: usuario.id,
-  nome: usuario.nome,
-  email: usuario.email,
-  papel: usuario.papel,
-  situacao: usuario.situacao,
-  ultimoAcesso: usuario.ultimoAcesso?.toISOString() ?? null,
-  criadoEm: usuario.criadoEm.toISOString(),
-});
-
-const parametros = z.strictObject({ id: z.uuid({ error: "Identificador inválido." }) });
-const corpoVazio = z.strictObject({}).nullish();
 const senhaDoCorpo = z.string().min(1).max(LIMITE_DA_SENHA);
 
 /** O corpo pede a troca de e-mail? Só se lê no preHandler, quando o Zod já validou o corpo (um objeto). */
 const pedeTrocaDeEmail = (corpo: unknown) => (corpo as { emailNovo?: string }).emailNovo !== undefined;
 
-/** Quem faz a ação e em que sessão (o plugin `acesso` já garantiu que há sessão válida). */
+/** Quem faz a ação e em que sessão. */
 function quemAge(pedido: FastifyRequest) {
-  const autenticacao = pedido.autenticacao;
-  if (!autenticacao) throw new ErroNaoAutenticado();
+  const autenticacao = autenticacaoDe(pedido);
   return {
     usuarioId: autenticacao.usuario.id,
     sessaoId: autenticacao.sessao.id,
@@ -67,11 +48,7 @@ export function registrarRotasDeMinhaConta(
   // O limite por IP das rotas de acesso (RN22, CA5.3), antes de qualquer hash. Também em trocar a senha e pedir a
   // troca de e-mail, que conferem a senha atual: com a senha certa, uma pessoa sozinha ocupava o teto global de
   // hashes (review-gate C).
-  const limiteDeAcesso = {
-    max: configuracao.limiteAcessoPorIp,
-    timeWindow: QUINZE_MINUTOS,
-    keyGenerator: (pedido: { ip: string }) => chaveDoIp(pedido.ip),
-  };
+  const limiteDeAcesso = limiteDeAcessoPorIp(configuracao.limiteAcessoPorIp);
   const logadoComLimite = { ...logado, config: { ...logado.config, rateLimit: limiteDeAcesso } };
   // Em PUT /minha-conta, só o pedido de troca de e-mail calcula hash (confere a senha atual): trocar só o nome não
   // conta nem é barrado. Por isso o limite roda no preHandler, com o corpo já validado (ainda antes do hash).
@@ -88,13 +65,21 @@ export function registrarRotasDeMinhaConta(
       ...logado,
       schema: {
         response: {
-          200: z.object({ usuario: esquemaDoUsuario, csrfToken: z.string(), emailPendente: z.string().optional() }),
+          200: z.object({
+            usuario: esquemaDoUsuarioAtivo,
+            csrfToken: z.string(),
+            emailPendente: z.string().optional(),
+          }),
         },
       },
     },
     async (pedido) => {
       const conta = await minhaConta.ver(quemAge(pedido));
-      return { usuario: saida(conta.usuario), csrfToken: conta.csrfToken, emailPendente: conta.emailPendente };
+      return {
+        usuario: pessoaParaSaida(conta.usuario),
+        csrfToken: conta.csrfToken,
+        emailPendente: conta.emailPendente,
+      };
     },
   );
 
@@ -113,7 +98,7 @@ export function registrarRotasDeMinhaConta(
           .refine((corpo) => corpo.nome !== undefined || corpo.emailNovo !== undefined, {
             error: "Informe o nome ou o e-mail novo.",
           }),
-        response: { 200: z.object({ usuario: esquemaDoUsuario, emailPendente: z.string().optional() }) },
+        response: { 200: z.object({ usuario: esquemaDoUsuarioAtivo, emailPendente: z.string().optional() }) },
       },
     },
     async (pedido) => {
@@ -124,7 +109,7 @@ export function registrarRotasDeMinhaConta(
         ...(emailNovo !== undefined && { emailNovo }),
         ...(senhaAtual !== undefined && { senhaAtual }),
       });
-      return { usuario: saida(usuario), emailPendente };
+      return { usuario: pessoaParaSaida(usuario), emailPendente };
     },
   );
 
@@ -175,7 +160,7 @@ export function registrarRotasDeMinhaConta(
 
   rotas.delete(
     "/api/admin/minha-conta/sessoes/:id",
-    { ...logado, schema: { params: parametros, body: corpoVazio, response: { 204: z.null() } } },
+    { ...logado, schema: { params: parametrosComId, body: corpoVazio, response: { 204: z.null() } } },
     async (pedido, resposta) => {
       const quem = quemAge(pedido);
       await minhaConta.desconectarSessao({ ...quem, id: pedido.params.id });
