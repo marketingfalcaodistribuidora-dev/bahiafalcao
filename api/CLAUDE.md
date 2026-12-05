@@ -72,7 +72,7 @@ Se a especificação e o prompt divergirem, **pare e pergunte**.
 | `npm run build -w api` / `npm run start -w api` | compila para `api/dist` / roda a versão compilada |
 | `npm test -w api` | testes unitários (sem Docker; é o que o `pre-push` roda) |
 | `npm run test:integration -w api` | integração com PostgreSQL real (Testcontainers; precisa do Docker ligado) |
-| `npm run test:perf -w api` | performance: API compilada num processo, carga noutro, contra o `docker-compose` (não roda no CI) |
+| `npm run test:perf -w api` | performance: API compilada num processo, carga noutro, contra um PostgreSQL descartável do Testcontainers (com a imagem e as configurações do `docker-compose.yml`; precisa do Docker e do `npm run build -w api` antes; não roda no CI) |
 | `npm run test:coverage -w api` | unitários + integração, com cobertura (falha abaixo de 90% em `src/modules/**`, `src/plugins/**` e `src/shared/**`) |
 | `npm run lint -w api` / `npm run typecheck -w api` | ESLint strict + segurança / `tsc --noEmit` |
 | `npm run db:migrar -w api` / `npm run db:aplicar -w api` | cria e aplica migration no desenvolvimento (`prisma migrate dev`) / só aplica as existentes (`prisma migrate deploy`, o da produção) |
@@ -80,6 +80,9 @@ Se a especificação e o prompt divergirem, **pare e pergunte**.
 | `npm run seed -w api` / `npm run seed:perf -w api` | dados de exemplo / 10 mil produtos fictícios |
 | `npm run audit -w api` | `npm audit --audit-level=high` + `npm audit signatures` |
 | `npm run db:subir -w api` / `npm run db:descer -w api` | PostgreSQL 17 (porta 5433) + Mailpit (SMTP 1025, página 8025) locais; exige o `api/.env` |
+| `npm run criar-admin -w api -- --nome "…" --email …` | cria o primeiro Administrador com convite por e-mail (nunca mostra link nem senha; rodar de novo reenvia) |
+| `npm run recuperar-admin -w api -- --email …` | envia um link de redefinição a um Administrador ativo (nunca uma senha) |
+| `npm run criar-admin:prod -w api` / `npm run recuperar-admin:prod -w api` | os mesmos, na versão compilada (`dist/`), para a produção |
 
 Os comandos acima existem desde a Fase 0 (spec `specs/000-fundacao`), menos `seed` e `seed:perf`, que chegam com os produtos (Fases 3 e 4). O `test:perf` só mede algo a partir da Fase 4, quando existir a busca.
 
