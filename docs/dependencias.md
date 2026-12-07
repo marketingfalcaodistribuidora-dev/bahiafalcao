@@ -90,6 +90,18 @@ O protocolo foi refeito no momento da instalação, com o mesmo script.
 - `npm audit`: **0 altas e 0 críticas**. Com o `typescript-eslint` 8.73.0 (instalado no mesmo dia, ao completar 7 dias), ficam **7 moderadas**, só de desenvolvimento: `minimatch` e `glob` por dentro do Testcontainers (`archiver`). A correção depende de uma versão nova do Testcontainers; **revisar em 07/12/2026** ou quando o Dependabot abrir a atualização;
 - `npm audit signatures`: 856 pacotes com assinatura do registro verificada, 249 com proveniência.
 
+## Atualização de segurança: `cross-spawn` (07/12/2026, fim da Fase 1)
+
+O `npm audit` passou a acusar **crítico** em `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh e GHSA-w3gc-668g-rf8f: injeção de comando e de argumento no Windows). É dependência indireta só de desenvolvimento (ESLint e `foreground-child`), mas o CI roda `npm audit --audit-level=high` e bloquearia a PR da Fase 1. Aprovada pelo responsável em 05/12/2026, instalada quando a versão completou 7 dias.
+
+| Pacote | De → para | Publicada | Mantenedor | Scripts de instalação | Proveniência | OSV |
+|---|---|---|---|---|---|---|
+| `cross-spawn` | 7.0.6 → **7.1.2** | 29/11/2026 (8 dias) | `satazor`, o mesmo que publicou a 7.0.6, sem troca | nenhum | não | nenhuma |
+
+- **Por que a 7.1.2 e não a 7.1.1:** a 7.1.1 também corrige as três falhas, mas a 7.1.2 saiu 5 horas depois, com as mesmas dependências, e é a última da linha 7. A 8.0.0 é versão nova de linha (quebra) e não é pedida pelo ESLint (`^7.0.6`).
+- **Como:** `npm update cross-spawn --package-lock-only` (só resolve, não roda scripts), conferido pelo `check-lock.ts` (1 pacote alterado, 0 recusados), e depois `npm ci`. O `package.json` não muda. O lockfile também ganhou `"hasInstallScript": true` no workspace `api` (o `postinstall` que gera o cliente do Prisma, já existente e já liberado): é o npm registrando um fato antigo.
+- **Resultado:** `npm audit`: **0 altas e 0 críticas**, as mesmas **7 moderadas** de desenvolvimento por dentro do Testcontainers (a revisão marcada para 07/12/2026: ainda sem correção que não quebre; o npm só propõe voltar ao Testcontainers 10.10.4; revisar de novo na próxima atualização dele). `npm audit --omit=dev`: **1 baixa** (`minimatch` 11.0.6 a 11.0.9 por dentro do `glob`, GHSA-3924-r96c-gp9w), com correção disponível, a tratar pelo Dependabot ou pelo protocolo na próxima fase. `npm audit signatures`: 856 pacotes com assinatura verificada, 250 com proveniência. Lint do site e da API limpos e 759 testes unitários verdes depois da troca.
+
 ## Imagem auxiliar dos testes (T005, 23/11/2026)
 
 - **`testcontainers/ryuk` 0.14.0:** baixada pelo próprio Testcontainers 12.2.1 (a versão vem fixada na biblioteca). Ela apaga os containers de teste quando a execução termina, inclusive se o processo cair. Conferido: depois dos testes, nenhum container ficou rodando. Muda só quando o Testcontainers for atualizado, e aí passa pelo protocolo junto com ele.
