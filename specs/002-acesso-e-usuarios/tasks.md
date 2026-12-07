@@ -107,7 +107,7 @@ Regras:
 - [x] Cobertura ≥ 90% em `src/modules/**`, `src/plugins/**` e `src/shared/**` (05/12/2026, `npm run test:coverage -w api`: 1469 testes, 98,58% de instruções e 95,13% de ramos; o menor módulo em ramos é `usuarios`, com 91,39%; `src/shared` em 100%).
 - [x] Matriz de autorização verde (20 rotas × 5 papéis) (05/12/2026, na mesma execução: `tests/integration/acesso/matriz-de-autorizacao.test.ts` e `tests/unit/app/matriz-de-autorizacao.test.ts` passando).
 - [ ] `review-gate` da Fase 1 aprovado (sem Crítico nem Alto).
-- [ ] `npm audit` sem alto nem crítico e nenhum pacote novo no lockfile. (05/12/2026: nenhum pacote novo na fase, conferido com `git log main..HEAD -- package-lock.json`, que só mostra commits da spec 000; mas `npm audit --audit-level=high` falha com um **crítico** em `cross-spawn` 7.0.6, via `eslint` e `foreground-child`, só de desenvolvimento. A correção muda o lockfile: `/dependency-check` e aprovação do responsável.)
+- [x] `npm audit` sem alto nem crítico e nenhum pacote novo no lockfile. (05/12/2026: nenhum pacote novo na fase, conferido com `git log main..HEAD -- package-lock.json`, que só mostra commits da spec 000; mas `npm audit --audit-level=high` falhava com um **crítico** em `cross-spawn` 7.0.6, via `eslint` e `foreground-child`, só de desenvolvimento. 07/12/2026: atualizado para a 7.1.2 com o `/dependency-check` e a aprovação do responsável de 05/12/2026; só o lockfile mudou, nenhum pacote novo; `npm audit --audit-level=high` verde. Registro em `docs/dependencias.md`.)
 - [x] `README`, `.env.example`, `docs/` e `CHANGELOG.md` atualizados (05/12/2026, T017: commits `35bb323` a `87eafd6`).
 
 ## Cobertura dos critérios (todo critério tem tarefa)
