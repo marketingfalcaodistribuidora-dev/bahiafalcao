@@ -7,11 +7,11 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 - **Spec:** 002-acesso-e-usuarios (branch `feat/api-acesso`, com cópia no GitHub desde 30/11/2026; sem PR)
 - **Última etapa:** T017 primeira parte (Baixos e documentação) concluída e conferida (05/12/2026, `bc128cc` a `4109f31`); R13 (app futuro na mesma API) registrada em `856c98b`
 - **Próxima etapa:** review-gate da fase inteira (desde `f0042ce`), depois a PR com merge automático (R12)
-- **Esperando o responsável:** aprovação da atualização do `cross-spawn` (7.0.6 → 7.1.2, só desenvolvimento, alerta crítico no `npm audit`, que o CI roda); sem ela a PR não fica verde. A 7.1.2 completa 7 dias em 06/12/2026, por volta de 01h
+- **Esperando o responsável:** nada (o `cross-spawn` 7.1.2 foi aprovado em 05/12/2026 e instalado em 07/12/2026, `1d6b75d`)
 - **Alheios (nunca commitar):** nenhum no momento (a troca do Instagram e a foto do interior da loja entraram na `main` pela PR #2 em 03/12/2026, com merge de administrador autorizado pelo responsável)
 - **Regras da `main` desalinhadas:** a proteção exige três verificações do CI da API ("Segurança…", "Qualidade… do site e da API", "API (testes com cobertura)") que o CI da `main` ainda não roda; resolve quando a API entrar na `main`. Até lá, PR do site só entra com merge de administrador, e só com o "sim" do responsável
 - **Fim de fase (R12, 04/12/2026):** PR e merge automáticos (seção 6 da skill `conduzir`): review-gate da fase aprovado, CI exigido verde e um `revisor-de-pr` novo, sem memória, aprovando; nunca `--admin`. A PR da Fase 1 traz o CI da API para a `main`, então as três verificações exigidas devem rodar nela
-- **Bloqueante antes de qualquer merge:** o review-gate da fase e o `npm audit` verde (atualização do `cross-spawn`)
+- **Bloqueante antes de qualquer merge:** o review-gate da fase (1ª rodada disparada em 07/12/2026 sobre `f0042ce..8acb17d`; a de 05/12/2026 caiu no limite de uso sem revisar nada)
 - **Última verificação verde:** `4109f31` (lint, tipos, formatação, 1.469 testes na suíte completa rodada pelo orquestrador; cobertura 98,58% de instruções e 95,13% de ramos; todos os módulos acima de 90% de ramos)
 
 ## Decisões tomadas pelo orquestrador
@@ -38,3 +38,5 @@ Diário do orquestrador (`/conduzir`). O "Estado atual" é o que o hook de iníc
 | 05/12/2026 | T016 Performance | Concluída e conferida. Metas da §5 atendidas com a máquina livre; o 503 em fluxo contínuo (meta do review-gate B) teve p95 acima de 100 ms numa de seis rodadas e cauda de ~2 s (desenho da fila de 8 com prazo de 2 s). VPS e container PENDENTES. O limite de uso da conta interrompeu o executor quatro vezes | `f6669d9` a `c40b51f` |
 | 05/12/2026 | T017 primeira parte | Concluída e conferida: Baixos dos review-gates (5 vistos vermelhos novos e 1 por mutação), documentação, D36 (🟡, segue com o 409). O `npm audit` acusa crítico em `cross-spawn` 7.0.6 (dev, via `eslint`): parada de pacote | `bc128cc` a `4109f31` |
 | 05/12/2026 | Decisão do responsável | App futuro na mesma API, foco no web agora (R13) | `856c98b` |
+| 05/12/2026 | Aprovação do responsável | Atualização do `cross-spawn` para 7.1.2, quando completasse 7 dias | |
+| 07/12/2026 | Pacote | `cross-spawn` 7.0.6 → 7.1.2 com o `/dependency-check` (8 dias, mesmo mantenedor, sem scripts, `check-lock` limpo); `npm audit --audit-level=high` verde, assinaturas verificadas, lint e 759 unitários verdes | `1d6b75d`, `8acb17d` |
